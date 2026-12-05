@@ -22,3 +22,24 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Central market server
+server/.env
+server/.env.*
+!server/.env.example
+server/node_modules/
+
+# Development test files
+centralMarketSafetyTest.mjs
+centralMarketTest.html
+haremTest.mjs
+priceEngineTest.mjs
+multiStoreTest.html
+src/tests/
+server/realtimeTest.js

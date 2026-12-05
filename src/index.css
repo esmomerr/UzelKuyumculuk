@@ -1,3 +1,4 @@
+
 :root {
   --bg-main: #0f172a;
   --bg-soft: #111827;
@@ -12,6 +13,10 @@
   --topbar-bg: #09101d;
   --ticker-bg: #0b1120;
   --shadow-soft: 0 20px 60px rgba(0, 0, 0, 0.25);
+
+  --admin-success: #4ade80;
+  --admin-warning: #facc15;
+  --admin-danger: #f87171;
 }
 
 [data-theme='light'] {
@@ -28,7 +33,15 @@
   --topbar-bg: #e2e8f0;
   --ticker-bg: #f1f5f9;
   --shadow-soft: 0 20px 50px rgba(15, 23, 42, 0.08);
+
+  --admin-success: #15803d;
+  --admin-warning: #92400e;
+  --admin-danger: #b91c1c;
 }
+
+/* ==========================================
+   GENEL AYARLAR
+========================================== */
 
 * {
   margin: 0;
@@ -51,7 +64,10 @@ a {
   text-decoration: none;
 }
 
-/* iPhone / PWA safe area düzeltmesi */
+/* ==========================================
+   IPHONE / PWA SAFE AREA
+========================================== */
+
 @supports (padding-top: env(safe-area-inset-top)) {
   @media (max-width: 768px) {
     .custom-navbar {
@@ -72,6 +88,10 @@ a {
     }
   }
 }
+
+/* ==========================================
+   TOPBAR VE NAVBAR
+========================================== */
 
 .topbar {
   background: var(--topbar-bg);
@@ -98,11 +118,24 @@ a {
 
 .navbar-toggler {
   border-color: var(--border-color);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .navbar-toggler:focus {
   box-shadow: none;
 }
+
+.navbar-toggler-icon {
+  filter: invert(1);
+}
+
+[data-theme='light'] .navbar-toggler-icon {
+  filter: invert(0);
+}
+
+/* ==========================================
+   TEMA DEGISTIRME BUTONU
+========================================== */
 
 .theme-toggle-btn {
   width: 44px;
@@ -129,6 +162,10 @@ a {
   font-size: 18px;
   line-height: 1;
 }
+
+/* ==========================================
+   GENEL BUTONLAR
+========================================== */
 
 .btn-gold {
   background: var(--gold);
@@ -159,9 +196,17 @@ a {
   color: var(--bg-main);
 }
 
+/* ==========================================
+   HERO ALANI
+========================================== */
+
 .hero-section {
   padding: 80px 0;
-  background: linear-gradient(135deg, var(--bg-main) 0%, var(--bg-soft) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--bg-main) 0%,
+    var(--bg-soft) 100%
+  );
 }
 
 .min-vh-75 {
@@ -197,6 +242,10 @@ a {
   box-shadow: var(--shadow-soft);
 }
 
+/* ==========================================
+   PIYASA TABLOSU SCROLL
+========================================== */
+
 .custom-table-scroll {
   max-height: 420px;
   overflow-y: auto;
@@ -221,6 +270,10 @@ a {
   }
 }
 
+/* ==========================================
+   SAYFA BOLUMLERI
+========================================== */
+
 .market-section,
 .services-section {
   background: var(--bg-soft);
@@ -241,6 +294,10 @@ a {
 .section-head p {
   color: var(--text-soft);
 }
+
+/* ==========================================
+   PIYASA VE URUN KARTLARI
+========================================== */
 
 .market-card,
 .service-card,
@@ -292,6 +349,10 @@ a {
   color: var(--gold);
   font-weight: 600;
 }
+
+/* ==========================================
+   TICKER BAR
+========================================== */
 
 .ticker-section {
   background: var(--ticker-bg);
@@ -351,6 +412,10 @@ a {
   }
 }
 
+/* ==========================================
+   PIYASA TABLOSU
+========================================== */
+
 .custom-table-wrapper {
   background: var(--card-bg);
   border: 1px solid var(--border-color);
@@ -396,6 +461,10 @@ a {
   background: rgba(15, 23, 42, 0.02);
 }
 
+/* ==========================================
+   GRAFIK ALANI
+========================================== */
+
 .fake-chart {
   height: 320px;
   display: flex;
@@ -414,7 +483,11 @@ a {
 .bar-fill {
   width: 100%;
   border-radius: 16px 16px 0 0;
-  background: linear-gradient(180deg, var(--gold), #6d5712);
+  background: linear-gradient(
+    180deg,
+    var(--gold),
+    #6d5712
+  );
 }
 
 .btn-chart,
@@ -445,60 +518,33 @@ a {
   border-bottom: none;
 }
 
+/* ==========================================
+   URUN GORSELLERI
+========================================== */
+
 .product-image {
   height: 220px;
   border-radius: 18px;
   margin-bottom: 20px;
-  background: linear-gradient(135deg, #2a3448, #111827);
+  background: linear-gradient(
+    135deg,
+    #2a3448,
+    #111827
+  );
   border: 1px solid var(--border-color);
 }
 
 [data-theme='light'] .product-image {
-  background: linear-gradient(135deg, #dbe4ef, #f8fafc);
+  background: linear-gradient(
+    135deg,
+    #dbe4ef,
+    #f8fafc
+  );
 }
 
-@media (max-width: 991px) {
-  .hero-title {
-    font-size: 38px;
-  }
-}
-
-@media (max-width: 768px) {
-  .ticker-item {
-    padding: 0 14px;
-    gap: 10px;
-  }
-
-  .custom-market-table thead th,
-  .custom-market-table tbody td {
-    padding: 14px;
-    font-size: 14px;
-  }
-
-  .fake-chart {
-    height: 220px;
-    gap: 10px;
-  }
-}
-
-@media (max-width: 576px) {
-  .hero-section {
-    padding: 60px 0;
-  }
-
-  .hero-title {
-    font-size: 30px;
-  }
-
-  .section-head h2 {
-    font-size: 28px;
-  }
-
-  .theme-toggle-btn {
-    width: 40px;
-    height: 40px;
-  }
-}
+/* ==========================================
+   ADMIN PANEL GENEL TASARIM
+========================================== */
 
 .admin-panel {
   margin: 40px auto;
@@ -527,23 +573,394 @@ a {
   margin-bottom: 0;
 }
 
+.admin-panel-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-home-btn,
+.admin-logout-btn {
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-main);
+  padding: 10px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.admin-home-btn:hover:not(:disabled),
+.admin-logout-btn:hover:not(:disabled) {
+  background: var(--gold);
+  color: #111;
+}
+
+.admin-panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-panel button:focus-visible,
+.admin-panel select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* ==========================================
+   ADMIN MESAJLARI
+========================================== */
+
+.admin-message {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--admin-success);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.admin-message.success {
+  color: var(--admin-success);
+}
+
+.admin-message.warning {
+  color: var(--admin-warning);
+}
+
+.admin-message.error {
+  color: var(--admin-danger);
+}
+
+/* ==========================================
+   ADMIN CANLI PIYASA OZETI
+========================================== */
+
+.admin-market-summary {
+  padding: 22px;
+  margin-bottom: 24px;
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  border-radius: 18px;
+  background: var(--bg-soft);
+}
+
+.admin-market-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.admin-market-summary-head h4 {
+  color: var(--text-main);
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.admin-market-summary-head p {
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.admin-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  min-width: 0;
+}
+
+.admin-summary-item span {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.admin-summary-item strong {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================
+   BAGLANTI UYARISI
+========================================== */
+
+.admin-connection-warning {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-left: 4px solid var(--admin-danger);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--admin-danger);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+/* ==========================================
+   ADMIN MAGAZA SECIMI
+========================================== */
+
+.admin-store-selector {
+  margin-bottom: 26px;
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.admin-store-selector label {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.admin-store-selector select {
+  width: 100%;
+  max-width: 360px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-size: 16px;
+  outline: none;
+  cursor: pointer;
+}
+
+.admin-store-selector select:focus {
+  border-color: var(--gold);
+}
+
+.admin-store-selector select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-store-selector option {
+  background: var(--bg-main);
+  color: var(--text-main);
+}
+
+.admin-store-indicator {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.admin-store-indicator strong {
+  color: var(--gold);
+}
+
+.admin-store-indicator.main {
+  border-left: 3px solid #22c55e;
+  padding-left: 10px;
+}
+
+.admin-store-indicator.carsi {
+  border-left: 3px solid var(--gold);
+  padding-left: 10px;
+}
+
+/* ==========================================
+   FIYATLANDIRMA KURALLARI
+========================================== */
+
+.admin-pricing-info {
+  padding: 16px 18px;
+  margin-bottom: 24px;
+  border: 1px solid rgba(212, 175, 55, 0.2);
+  border-left: 4px solid var(--gold);
+  border-radius: 12px;
+  background: rgba(212, 175, 55, 0.06);
+}
+
+.admin-pricing-info strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--gold);
+  font-size: 14px;
+}
+
+.admin-pricing-info p {
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.admin-pricing-info p + p {
+  margin-top: 6px;
+}
+
+/* ==========================================
+   ADMIN URUN KARTLARI
+========================================== */
+
 .admin-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
+  align-items: stretch;
 }
 
 .admin-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 20px;
   background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.2s ease;
+}
+
+.admin-card-dirty {
+  border-color: rgba(212, 175, 55, 0.65);
 }
 
 .admin-card h4 {
   margin-bottom: 16px;
   color: var(--text-main);
 }
+
+.admin-product-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.admin-product-head h4 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.admin-dirty-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  border-radius: 6px;
+  background: rgba(212, 175, 55, 0.1);
+  color: var(--admin-warning);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ==========================================
+   HAREM VE MAGAZA FIYAT KUTULARI
+========================================== */
+
+.admin-price-box {
+  padding: 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-soft);
+  min-width: 0;
+}
+
+.admin-price-box-title {
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+}
+
+.admin-price-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-price-pair.admin-price-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-price-value {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.admin-price-value span {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.admin-price-value strong {
+  color: var(--text-main);
+  font-size: clamp(14px, 1.3vw, 19px);
+  font-weight: 700;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================
+   ATA ALTIN REFERANS NOTU
+========================================== */
+
+.admin-reference-note {
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 0 4px;
+  margin-bottom: 12px;
+}
+
+/* ==========================================
+   FIYAT ON IZLEME KUTUSU
+========================================== */
+
+.admin-price-highlight {
+  margin-top: 6px;
+  padding: 16px 14px;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  background: rgba(212, 175, 55, 0.07);
+}
+
+.admin-price-highlight .admin-price-box-title {
+  color: var(--gold);
+  font-size: 12px;
+}
+
+.admin-price-highlight .admin-price-value strong {
+  color: var(--gold);
+  font-size: clamp(16px, 1.6vw, 23px);
+  font-weight: 800;
+}
+
+/* ==========================================
+   FIYAT FARKI INPUTLARI
+========================================== */
 
 .admin-card label {
   display: block;
@@ -568,56 +985,36 @@ a {
   border-color: var(--gold);
 }
 
-.admin-panel-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.admin-home-btn,
-.admin-logout-btn {
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-main);
-  padding: 10px 16px;
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.admin-home-btn:hover,
-.admin-logout-btn:hover {
-  background: var(--gold);
-  color: #111;
-}
-
-.admin-save-btn {
-  width: 100%;
-  border: none;
-  padding: 13px 16px;
-  border-radius: 12px;
-  cursor: pointer;
-  font-weight: 700;
-  background: var(--gold);
-  color: #111;
-  margin-top: 18px;
-}
-
-.admin-save-btn:disabled {
-  opacity: 0.7;
+.admin-card input:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-.admin-message {
-  display: inline-block;
-  margin-top: 10px;
-  color: #4ade80;
-  font-size: 14px;
+.admin-offset-field {
+  margin-bottom: 4px;
 }
+
+.admin-offset-field label {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+.admin-offset-field input {
+  display: block;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================
+   HIZLI FIYAT FARKI BUTONLARI
+========================================== */
 
 .admin-step-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
   margin-top: 10px;
   margin-bottom: 16px;
 }
@@ -626,25 +1023,181 @@ a {
   border: 1px solid var(--border-color);
   background: transparent;
   color: var(--text-main);
-  padding: 12px 10px;
-  border-radius: 12px;
+  padding: 12px 8px;
+  border-radius: 10px;
   cursor: pointer;
   font-weight: 700;
   transition: 0.25s ease;
   min-height: 46px;
+  font-size: 14px;
 }
 
-.admin-step-btn:hover {
+.admin-step-btn:hover:not(:disabled) {
   background: var(--gold);
   color: #111;
   border-color: var(--gold);
 }
 
+/* ==========================================
+   FIYAT FARKI DETAYLARI
+========================================== */
+
+.admin-price-details {
+  padding: 6px 0;
+  margin-bottom: 12px;
+}
+
+.admin-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.admin-detail-row:last-child {
+  border-bottom: none;
+}
+
+.admin-detail-row span {
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.admin-detail-row strong {
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-spread-row {
+  margin-top: 5px;
+  padding: 11px 10px;
+  border-radius: 8px;
+  background: rgba(34, 197, 94, 0.07);
+}
+
+.admin-spread-row span,
+.admin-spread-row strong {
+  color: var(--admin-success);
+  font-weight: 700;
+}
+
+/* ==========================================
+   OTOMATIK FIYAT KORUMASI
+========================================== */
+
+.admin-price-protection {
+  padding: 11px 12px;
+  margin-bottom: 14px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.6;
+  font-weight: 600;
+}
+
+.admin-price-protection.success {
+  color: var(--admin-success);
+  border-color: rgba(34, 197, 94, 0.2);
+  background: rgba(34, 197, 94, 0.07);
+}
+
+.admin-price-protection.warning {
+  color: var(--admin-warning);
+  border-color: rgba(234, 179, 8, 0.25);
+  background: rgba(234, 179, 8, 0.08);
+}
+
+.admin-price-protection.danger {
+  color: var(--admin-danger);
+  border-color: rgba(239, 68, 68, 0.25);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.admin-price-protection strong {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.admin-price-protection p {
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.6;
+  font-weight: 400;
+  margin: 0;
+}
+
+/* ==========================================
+   ADMIN KAYDET VE GERI AL
+========================================== */
+
 .admin-card-actions {
   display: flex;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: auto;
+  padding-top: 8px;
 }
+
+.admin-save-btn {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: none;
+  padding: 13px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+  background: var(--gold);
+  color: #111;
+  margin-top: 0;
+  transition: 0.2s ease;
+}
+
+.admin-save-btn:hover:not(:disabled) {
+  background: var(--gold-dark);
+}
+
+.admin-save-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-reset-btn {
+  min-height: 46px;
+  padding: 12px 15px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: 0.2s ease;
+}
+
+.admin-reset-btn:hover:not(:disabled) {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(212, 175, 55, 0.05);
+}
+
+.admin-reset-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   ADMIN GIRIS EKRANI
+========================================== */
 
 .admin-login-page {
   min-height: 100vh;
@@ -702,49 +1255,13 @@ a {
 
 .admin-login-error {
   display: block;
-  color: #f87171;
+  color: var(--admin-danger);
   margin-bottom: 12px;
 }
 
-@media (max-width: 992px) {
-  .admin-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 768px) {
-  .admin-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .admin-panel-top {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .admin-card {
-    padding: 18px;
-  }
-
-  .admin-card h4 {
-    font-size: 18px;
-  }
-
-  .admin-step-grid {
-    gap: 8px;
-  }
-
-  .admin-step-btn {
-    padding: 12px 8px;
-    min-height: 44px;
-    font-size: 14px;
-  }
-
-  .admin-card input {
-    padding: 14px;
-    font-size: 16px;
-  }
-}
+/* ==========================================
+   ADMIN ISLEM GECMISI
+========================================== */
 
 .admin-log-panel {
   margin-top: 32px;
@@ -789,17 +1306,16 @@ a {
 .admin-log-body p {
   margin-bottom: 6px;
   color: var(--text-soft);
+  overflow-wrap: anywhere;
 }
 
 .admin-log-empty {
   color: var(--text-soft);
 }
 
-@media (max-width: 768px) {
-  .admin-log-head {
-    flex-direction: column;
-  }
-}
+/* ==========================================
+   FOOTER
+========================================== */
 
 .footer-section {
   padding: 80px 0 30px;
@@ -878,7 +1394,6 @@ a {
   color: #000;
   font-weight: 600;
   text-decoration: none;
-  transition: 0.2s ease;
 }
 
 .footer-map-btn:hover {
@@ -906,6 +1421,10 @@ a {
   font-size: 14px;
 }
 
+/* ==========================================
+   CANLI PIYASA DURUMU
+========================================== */
+
 .live-status {
   display: flex;
   align-items: center;
@@ -932,6 +1451,7 @@ a {
 .live-dot {
   width: 10px;
   height: 10px;
+  flex-shrink: 0;
   border-radius: 50%;
 }
 
@@ -1013,6 +1533,10 @@ a {
   color: #ef4444;
 }
 
+/* ==========================================
+   PWA YUKLEME REHBERI
+========================================== */
+
 .install-guide {
   position: fixed;
   left: 16px;
@@ -1058,6 +1582,10 @@ a {
   }
 }
 
+/* ==========================================
+   SPLASH SCREEN
+========================================== */
+
 .splash-screen {
   position: fixed;
   inset: 0;
@@ -1097,6 +1625,10 @@ a {
   }
 }
 
+/* ==========================================
+   INTERNET BAGLANTISI UYARISI
+========================================== */
+
 .offline-banner {
   position: fixed;
   left: 16px;
@@ -1130,10 +1662,17 @@ a {
   }
 }
 
+/* ==========================================
+   APP YUKLEME EKRANI
+========================================== */
 
 .app-loading-screen {
   min-height: 100vh;
-  background: radial-gradient(circle at top, rgba(212, 175, 55, 0.16), transparent 35%),
+  background: radial-gradient(
+      circle at top,
+      rgba(212, 175, 55, 0.16),
+      transparent 35%
+    ),
     var(--bg-main);
   display: flex;
   align-items: center;
@@ -1179,87 +1718,316 @@ a {
   }
 }
 
-.navbar-toggler {
-  border-color: var(--border-color);
-  background: rgba(255, 255, 255, 0.06);
+/* ==========================================
+   ADMIN ACIK TEMA DUZELTMELERI
+========================================== */
+
+[data-theme='light'] .admin-card {
+  background: rgba(255, 255, 255, 0.85);
 }
 
-.navbar-toggler-icon {
-  filter: invert(1);
+[data-theme='light'] .admin-store-selector {
+  background: rgba(15, 23, 42, 0.02);
 }
 
-[data-theme='light'] .navbar-toggler-icon {
-  filter: invert(0);
+[data-theme='light'] .admin-price-box {
+  background: rgba(15, 23, 42, 0.025);
 }
 
-.admin-store-selector {
-  margin-bottom: 26px;
-  padding: 20px;
-  border: 1px solid var(--border-color);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.03);
+[data-theme='light'] .admin-price-highlight {
+  background: rgba(212, 175, 55, 0.1);
 }
 
-.admin-store-selector label {
-  display: block;
-  margin-bottom: 10px;
-  color: var(--text-main);
-  font-weight: 700;
-  font-size: 15px;
+[data-theme='light'] .admin-price-highlight .admin-price-value strong {
+  color: #8a6712;
 }
 
-.admin-store-selector select {
-  width: 100%;
-  max-width: 360px;
-  padding: 13px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-main);
-  color: var(--text-main);
-  font-size: 16px;
-  outline: none;
-  cursor: pointer;
+[data-theme='light'] .admin-price-highlight .admin-price-box-title {
+  color: #8a6712;
 }
 
-.admin-store-selector select:focus {
-  border-color: var(--gold);
+[data-theme='light'] .admin-summary-item strong {
+  color: #8a6712;
 }
 
-.admin-store-selector option {
-  background: var(--bg-main);
-  color: var(--text-main);
+[data-theme='light'] .admin-pricing-info strong {
+  color: #8a6712;
 }
 
-.admin-store-indicator {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 14px;
-  color: var(--text-soft);
-  font-size: 14px;
+[data-theme='light'] .admin-market-summary .live-status.live .live-text {
+  color: var(--admin-success);
 }
 
-.admin-store-indicator strong {
-  color: var(--gold);
+[data-theme='light'] .admin-market-summary .live-status.weekend .live-text {
+  color: var(--admin-warning);
 }
 
-.admin-store-indicator.main {
-  border-left: 3px solid #22c55e;
-  padding-left: 10px;
+[data-theme='light'] .admin-market-summary .live-status.offline .live-text {
+  color: var(--admin-danger);
 }
 
-.admin-store-indicator.carsi {
-  border-left: 3px solid var(--gold);
-  padding-left: 10px;
+[data-theme='light'] .admin-log-item {
+  background: rgba(15, 23, 42, 0.02);
+}
+
+/* ==========================================
+   TABLET VE MOBIL UYUMLULUK
+========================================== */
+
+@media (max-width: 1200px) {
+  .admin-panel {
+    margin: 30px 16px;
+  }
+}
+
+@media (max-width: 992px) {
+  .admin-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-price-value strong {
+    font-size: 18px;
+  }
+
+  .admin-price-highlight .admin-price-value strong {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 991px) {
+  .hero-title {
+    font-size: 38px;
+  }
+}
+
+@media (max-width: 768px) {
+  .ticker-item {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .custom-market-table thead th,
+  .custom-market-table tbody td {
+    padding: 14px;
+    font-size: 14px;
+  }
+
+  .fake-chart {
+    height: 220px;
+    gap: 10px;
+  }
+
+  .admin-panel {
+    margin: 20px 12px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .admin-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .admin-panel-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-panel-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .admin-home-btn,
+  .admin-logout-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .admin-card {
+    padding: 18px;
+  }
+
+  .admin-card h4 {
+    font-size: 18px;
+  }
+
+  .admin-step-grid {
+    gap: 8px;
+  }
+
+  .admin-step-btn {
+    padding: 12px 8px;
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .admin-card input {
+    padding: 14px;
+    font-size: 16px;
+  }
+
+  .admin-market-summary {
+    padding: 16px;
+  }
+
+  .admin-market-summary-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .admin-summary-item {
+    padding: 13px;
+  }
+
+  .admin-summary-item strong {
+    font-size: 20px;
+  }
+
+  .admin-price-box {
+    padding: 15px;
+  }
+
+  .admin-price-value strong {
+    font-size: 19px;
+  }
+
+  .admin-price-highlight .admin-price-value strong {
+    font-size: 24px;
+  }
+
+  .admin-detail-row span {
+    font-size: 12px;
+  }
+
+  .admin-detail-row strong {
+    font-size: 13px;
+  }
+
+  .admin-price-protection {
+    font-size: 12px;
+  }
+
+  .admin-price-protection p {
+    font-size: 12px;
+  }
+
+  .admin-log-head {
+    flex-direction: column;
+  }
+
+  .admin-log-panel {
+    padding: 16px;
+  }
 }
 
 @media (max-width: 576px) {
+  .hero-section {
+    padding: 60px 0;
+  }
+
+  .hero-title {
+    font-size: 30px;
+  }
+
+  .section-head h2 {
+    font-size: 28px;
+  }
+
+  .theme-toggle-btn {
+    width: 40px;
+    height: 40px;
+  }
+
   .admin-store-selector {
     padding: 16px;
   }
 
   .admin-store-selector select {
     max-width: none;
+  }
+
+  .admin-panel {
+    margin: 16px 8px;
+    padding: 12px;
+  }
+
+  .admin-card {
+    padding: 15px;
+  }
+
+  .admin-summary-grid {
+    gap: 8px;
+  }
+
+  .admin-summary-item {
+    padding: 12px;
+  }
+
+  .admin-summary-item span {
+    font-size: 11px;
+  }
+
+  .admin-summary-item strong {
+    font-size: 18px;
+  }
+
+  .admin-price-value strong {
+    font-size: 17px;
+  }
+
+  .admin-price-highlight .admin-price-value strong {
+    font-size: 21px;
+  }
+
+  .admin-card-actions {
+    gap: 8px;
+  }
+
+  .admin-reset-btn,
+  .admin-save-btn {
+    min-height: 48px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 360px) {
+  .admin-panel {
+    padding: 10px;
+  }
+
+  .admin-card {
+    padding: 12px;
+  }
+
+  .admin-price-value strong {
+    font-size: 15px;
+  }
+
+  .admin-price-highlight .admin-price-value strong {
+    font-size: 18px;
+  }
+
+  .admin-detail-row span {
+    font-size: 10px;
+  }
+
+  .admin-detail-row strong {
+    font-size: 11px;
+  }
+
+  .admin-step-grid {
+    gap: 5px;
+  }
+
+  .admin-step-btn {
+    padding: 10px 5px;
+    font-size: 12px;
   }
 }

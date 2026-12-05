@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { Routes, Route } from 'react-router-dom'
 
@@ -22,6 +23,10 @@ import { getMarketSettings } from './lib/marketSettings'
 import { getSecondMarketSettings } from './lib/secondMarketSettings'
 import { getCurrentUser } from './lib/auth'
 import { supabase } from './lib/supabase'
+
+// ==========================================
+// ANA MAGAZA VARSAYILAN AYARLARI
+// ==========================================
 
 const defaultAdminSettings = {
   gramAltin: {
@@ -78,6 +83,10 @@ const defaultAdminSettings = {
   },
 }
 
+// ==========================================
+// CARSI MAGAZASI VARSAYILAN AYARLARI
+// ==========================================
+
 const defaultSecondAdminSettings = {
   gramAltin: {
     buyOffset: 100,
@@ -133,10 +142,19 @@ const defaultSecondAdminSettings = {
   },
 }
 
-function HomePage({ marketState, theme, toggleTheme }) {
+// ==========================================
+// ANA MAGAZA SAYFASI
+// ==========================================
+
+function HomePage({
+  marketState,
+  theme,
+  toggleTheme,
+}) {
   return (
     <>
       <InstallGuide />
+
       <OfflineBanner />
 
       <Header
@@ -155,7 +173,14 @@ function HomePage({ marketState, theme, toggleTheme }) {
   )
 }
 
+// ==========================================
+// ADMIN SAYFASI
+// ==========================================
+
 function AdminPage({
+  marketState,
+  secondMarketState,
+
   isAdminAuthenticated,
   setIsAdminAuthenticated,
 
@@ -171,7 +196,9 @@ function AdminPage({
   if (!isAdminAuthenticated) {
     return (
       <AdminLogin
-        setIsAdminAuthenticated={setIsAdminAuthenticated}
+        setIsAdminAuthenticated={
+          setIsAdminAuthenticated
+        }
       />
     )
   }
@@ -186,11 +213,20 @@ function AdminPage({
       />
 
       <AdminPanel
+        marketState={marketState}
+        secondMarketState={secondMarketState}
+
         adminSettings={adminSettings}
         setAdminSettings={setAdminSettings}
+
         secondAdminSettings={secondAdminSettings}
-        setSecondAdminSettings={setSecondAdminSettings}
-        setIsAdminAuthenticated={setIsAdminAuthenticated}
+        setSecondAdminSettings={
+          setSecondAdminSettings
+        }
+
+        setIsAdminAuthenticated={
+          setIsAdminAuthenticated
+        }
       />
 
       <Footer />
@@ -198,33 +234,60 @@ function AdminPage({
   )
 }
 
+// ==========================================
+// ANA APP BILESENI
+// ==========================================
+
 function App() {
   const [theme, setTheme] = useState('dark')
 
-  const [isAdminAuthenticated, setIsAdminAuthenticated] =
-    useState(false)
+  const [
+    isAdminAuthenticated,
+    setIsAdminAuthenticated,
+  ] = useState(false)
 
-  const [adminSettings, setAdminSettings] = useState(
-    defaultAdminSettings
-  )
+  const [
+    adminSettings,
+    setAdminSettings,
+  ] = useState(defaultAdminSettings)
 
-  const [secondAdminSettings, setSecondAdminSettings] = useState(
-    defaultSecondAdminSettings
-  )
+  const [
+    secondAdminSettings,
+    setSecondAdminSettings,
+  ] = useState(defaultSecondAdminSettings)
 
-  const [settingsLoading, setSettingsLoading] = useState(true)
+  const [
+    settingsLoading,
+    setSettingsLoading,
+  ] = useState(true)
 
-  const [secondSettingsLoading, setSecondSettingsLoading] =
-    useState(true)
+  const [
+    secondSettingsLoading,
+    setSecondSettingsLoading,
+  ] = useState(true)
 
-  const [authLoading, setAuthLoading] = useState(true)
+  const [
+    authLoading,
+    setAuthLoading,
+  ] = useState(true)
 
-  const marketState = useMarketData(adminSettings)
+  // ========================================
+  // CANLI PIYASA VERILERI
+  // ========================================
 
-  const secondMarketState = useMarketData(secondAdminSettings)
+  const marketState =
+    useMarketData(adminSettings)
+
+  const secondMarketState =
+    useMarketData(secondAdminSettings)
+
+  // ========================================
+  // TEMA AYARLARI
+  // ========================================
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme')
+    const savedTheme =
+      localStorage.getItem('theme')
 
     if (savedTheme) {
       setTheme(savedTheme)
@@ -241,12 +304,18 @@ function App() {
     }
   }, [])
 
+  // ========================================
+  // ADMIN OTURUM KONTROLU
+  // ========================================
+
   useEffect(() => {
     const checkUser = async () => {
       try {
         const user = await getCurrentUser()
 
-        setIsAdminAuthenticated(Boolean(user))
+        setIsAdminAuthenticated(
+          Boolean(user)
+        )
       } catch {
         setIsAdminAuthenticated(false)
       } finally {
@@ -258,36 +327,51 @@ function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsAdminAuthenticated(Boolean(session))
-    })
+    } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setIsAdminAuthenticated(
+          Boolean(session)
+        )
+      }
+    )
 
     return () => {
       subscription.unsubscribe()
     }
   }, [])
 
+  // ========================================
+  // ANA MAGAZA AYARLARINI GETIR
+  // ========================================
+
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const settings = await getMarketSettings()
+        const settings =
+          await getMarketSettings()
 
-        const formattedSettings = settings.reduce(
-          (accumulator, item) => {
-            accumulator[item.product_key] = {
-              buyOffset: Number(item.buy_offset) || 0,
-              sellOffset: Number(item.sell_offset) || 0,
-            }
+        const formattedSettings =
+          settings.reduce(
+            (accumulator, item) => {
+              accumulator[item.product_key] = {
+                buyOffset:
+                  Number(item.buy_offset) || 0,
 
-            return accumulator
-          },
-          {}
+                sellOffset:
+                  Number(item.sell_offset) || 0,
+              }
+
+              return accumulator
+            },
+            {}
+          )
+
+        setAdminSettings(
+          (previousSettings) => ({
+            ...previousSettings,
+            ...formattedSettings,
+          })
         )
-
-        setAdminSettings((previousSettings) => ({
-          ...previousSettings,
-          ...formattedSettings,
-        }))
       } catch (error) {
         console.error(
           'Ana mağaza Supabase ayarları alınamadı:',
@@ -301,27 +385,38 @@ function App() {
     fetchSettings()
   }, [])
 
+  // ========================================
+  // CARSI MAGAZASI AYARLARINI GETIR
+  // ========================================
+
   useEffect(() => {
     const fetchSecondSettings = async () => {
       try {
-        const settings = await getSecondMarketSettings()
+        const settings =
+          await getSecondMarketSettings()
 
-        const formattedSettings = settings.reduce(
-          (accumulator, item) => {
-            accumulator[item.product_key] = {
-              buyOffset: Number(item.buy_offset) || 0,
-              sellOffset: Number(item.sell_offset) || 0,
-            }
+        const formattedSettings =
+          settings.reduce(
+            (accumulator, item) => {
+              accumulator[item.product_key] = {
+                buyOffset:
+                  Number(item.buy_offset) || 0,
 
-            return accumulator
-          },
-          {}
+                sellOffset:
+                  Number(item.sell_offset) || 0,
+              }
+
+              return accumulator
+            },
+            {}
+          )
+
+        setSecondAdminSettings(
+          (previousSettings) => ({
+            ...previousSettings,
+            ...formattedSettings,
+          })
         )
-
-        setSecondAdminSettings((previousSettings) => ({
-          ...previousSettings,
-          ...formattedSettings,
-        }))
       } catch (error) {
         console.error(
           'Çarşı mağazası Supabase ayarları alınamadı:',
@@ -335,6 +430,10 @@ function App() {
     fetchSecondSettings()
   }, [])
 
+  // ========================================
+  // ANA MAGAZA REALTIME BAGLANTISI
+  // ========================================
+
   useEffect(() => {
     const channel = supabase
       .channel('market-settings-realtime')
@@ -346,17 +445,24 @@ function App() {
           table: 'market_settings',
         },
         (payload) => {
-          const row = payload.new || payload.old
+          const row =
+            payload.new || payload.old
 
           if (!row?.product_key) return
 
-          setAdminSettings((previousSettings) => ({
-            ...previousSettings,
-            [row.product_key]: {
-              buyOffset: Number(row.buy_offset) || 0,
-              sellOffset: Number(row.sell_offset) || 0,
-            },
-          }))
+          setAdminSettings(
+            (previousSettings) => ({
+              ...previousSettings,
+
+              [row.product_key]: {
+                buyOffset:
+                  Number(row.buy_offset) || 0,
+
+                sellOffset:
+                  Number(row.sell_offset) || 0,
+              },
+            })
+          )
         }
       )
       .subscribe()
@@ -366,9 +472,15 @@ function App() {
     }
   }, [])
 
+  // ========================================
+  // CARSI MAGAZASI REALTIME BAGLANTISI
+  // ========================================
+
   useEffect(() => {
     const channel = supabase
-      .channel('second-market-settings-realtime')
+      .channel(
+        'second-market-settings-realtime'
+      )
       .on(
         'postgres_changes',
         {
@@ -377,17 +489,24 @@ function App() {
           table: 'second_market_settings',
         },
         (payload) => {
-          const row = payload.new || payload.old
+          const row =
+            payload.new || payload.old
 
           if (!row?.product_key) return
 
-          setSecondAdminSettings((previousSettings) => ({
-            ...previousSettings,
-            [row.product_key]: {
-              buyOffset: Number(row.buy_offset) || 0,
-              sellOffset: Number(row.sell_offset) || 0,
-            },
-          }))
+          setSecondAdminSettings(
+            (previousSettings) => ({
+              ...previousSettings,
+
+              [row.product_key]: {
+                buyOffset:
+                  Number(row.buy_offset) || 0,
+
+                sellOffset:
+                  Number(row.sell_offset) || 0,
+              },
+            })
+          )
         }
       )
       .subscribe()
@@ -397,18 +516,30 @@ function App() {
     }
   }, [])
 
+  // ========================================
+  // TEMA DEGISTIRME
+  // ========================================
+
   const toggleTheme = () => {
-    const newTheme = theme === 'dark' ? 'light' : 'dark'
+    const newTheme =
+      theme === 'dark' ? 'light' : 'dark'
 
     setTheme(newTheme)
 
-    localStorage.setItem('theme', newTheme)
+    localStorage.setItem(
+      'theme',
+      newTheme
+    )
 
     document.documentElement.setAttribute(
       'data-theme',
       newTheme
     )
   }
+
+  // ========================================
+  // YUKLEME EKRANI
+  // ========================================
 
   if (
     settingsLoading ||
@@ -421,7 +552,7 @@ function App() {
 
         <div className="app-loading-screen">
           <div className="app-loading-card">
-            <div className="app-loading-spinner"></div>
+            <div className="app-loading-spinner" />
 
             <h2>Yükleniyor...</h2>
 
@@ -431,6 +562,10 @@ function App() {
       </>
     )
   }
+
+  // ========================================
+  // SAYFA YONLENDIRMELERI
+  // ========================================
 
   return (
     <>
@@ -463,14 +598,29 @@ function App() {
           path="/admin"
           element={
             <AdminPage
-              isAdminAuthenticated={isAdminAuthenticated}
-              setIsAdminAuthenticated={setIsAdminAuthenticated}
+              marketState={marketState}
+              secondMarketState={
+                secondMarketState
+              }
+
+              isAdminAuthenticated={
+                isAdminAuthenticated
+              }
+
+              setIsAdminAuthenticated={
+                setIsAdminAuthenticated
+              }
 
               adminSettings={adminSettings}
               setAdminSettings={setAdminSettings}
 
-              secondAdminSettings={secondAdminSettings}
-              setSecondAdminSettings={setSecondAdminSettings}
+              secondAdminSettings={
+                secondAdminSettings
+              }
+
+              setSecondAdminSettings={
+                setSecondAdminSettings
+              }
 
               theme={theme}
               toggleTheme={toggleTheme}

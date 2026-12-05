@@ -1,0 +1,21 @@
+
+{
+  "name": "uzel-market-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Uzel Kuyumculuk merkezi piyasa veri sunucusu",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0",
+    "dotenv": "^16.4.7",
+    "socket.io-client": "^4.8.1"
+  }
+}

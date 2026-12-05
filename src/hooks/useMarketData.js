@@ -1,413 +1,1073 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getGoldPrice } from '../services/goldApi'
-import { getUsdToTry } from '../services/usdApi'
 
-function useMarketData(adminSettings) {
-  const [goldData, setGoldData] = useState(null)
-  const [usdTryData, setUsdTryData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [dailyBasePrice, setDailyBasePrice] = useState(null)
-  const [refreshKey, setRefreshKey] = useState(Date.now())
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 
-  useEffect(() => {
-    const fetchMarketData = async () => {
-      try {
-        setError(null)
+import {
+  connectHaremSocket,
+  disconnectHaremSocket,
+} from '../services/haremApi'
 
-        const [goldResponse, usdResponse] = await Promise.all([
-          getGoldPrice(),
-          getUsdToTry(),
-        ])
+import {
+  subscribeCentralMarket,
+  getCentralMarketSnapshot,
+} from '../services/centralMarketApi'
 
-        const ouncePrice = Number(goldResponse?.price) || 0
-        const usdTry = Number(usdResponse?.rates?.TRY) || 0
+import {
+  calculateMarketPrices,
+} from '../services/priceEngine'
 
-        const todayKey = new Date().toISOString().split('T')[0]
-        const savedDate = localStorage.getItem('goldBaseDate')
-        const savedPrice = localStorage.getItem('goldBasePrice')
+import {
+  isFresh,
+  getMaxAge,
+} from '../services/centralMarketSafety'
 
-        let basePrice = savedPrice ? Number(savedPrice) : ouncePrice
+// ==========================================
+// FIYAT KAYNAGI AYARLARI
+// ==========================================
 
-        if (savedDate !== todayKey || !savedPrice) {
-          localStorage.setItem('goldBaseDate', todayKey)
-          localStorage.setItem('goldBasePrice', String(ouncePrice))
-          basePrice = ouncePrice
-        }
+const MARKET_SOURCE = String(
+  import.meta.env.VITE_MARKET_SOURCE ||
+  'direct'
+).trim().toLowerCase()
 
-        setDailyBasePrice(basePrice)
+const USE_CENTRAL =
+  MARKET_SOURCE === 'central'
 
-        setGoldData({
-          ...goldResponse,
-          price: ouncePrice,
-          clientFetchedAt: Date.now(),
-        })
+const VALID_SOURCE =
+  MARKET_SOURCE === 'central' ||
+  MARKET_SOURCE === 'direct'
 
-        setUsdTryData({
-          ...usdResponse,
-          rates: {
-            ...usdResponse?.rates,
-            TRY: usdTry,
-          },
-          clientFetchedAt: Date.now(),
-        })
+const CHECK_INTERVAL = 1000
 
-        setRefreshKey(Date.now())
-      } catch (err) {
-        console.error('Veriler alınamadı:', err)
-        setError('Veriler alınamadı')
-      } finally {
-        setLoading(false)
-      }
-    }
+const DISCONNECT_DELAY = 500
 
-    fetchMarketData()
-    const interval = setInterval(fetchMarketData, 1000)
+// ==========================================
+// DOGRUDAN HAREM BAGLANTISI
+// ==========================================
 
-    return () => clearInterval(interval)
-  }, [])
+const directSubscribers = new Set()
 
-  const formatNumber = (value) => {
-    if (value === null || value === undefined || Number.isNaN(value)) {
-      return 'Yükleniyor...'
-    }
+let directConnectionStarted = false
 
-    return new Intl.NumberFormat('tr-TR', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(value)
+let directDisconnectTimer = null
+
+let directGeneration = 0
+
+function createDirectState() {
+  return {
+    prices: {},
+    status: 'connecting',
+    error: null,
+    lastUpdateTime: null,
+    refreshKey: 0,
+  }
+}
+
+let directState =
+  createDirectState()
+
+function updateDirectState(updates) {
+  directState = {
+    ...directState,
+    ...updates,
   }
 
-  const roundPriceToFifty = (value) => {
-  if (value === null || value === undefined || Number.isNaN(value)) {
+  for (const listener of directSubscribers) {
+    listener()
+  }
+}
+
+function startDirectConnection() {
+  if (directConnectionStarted) {
+    return
+  }
+
+  directConnectionStarted = true
+
+  const generation =
+    ++directGeneration
+
+  updateDirectState(
+    createDirectState()
+  )
+
+  try {
+    connectHaremSocket({
+      onStatus: (status) => {
+        if (
+          generation !== directGeneration
+        ) {
+          return
+        }
+
+        const disconnected = [
+          'connecting',
+          'disconnected',
+          'reconnecting',
+          'error',
+        ].includes(status)
+
+        updateDirectState({
+          status,
+
+          ...(disconnected
+            ? {
+                prices: {},
+                lastUpdateTime: null,
+              }
+            : {}),
+
+          error:
+            status === 'error' ||
+            status === 'disconnected'
+              ? 'Harem veri bağlantısı kesildi.'
+              : null,
+        })
+      },
+
+      onPrices: (prices) => {
+        if (
+          generation !== directGeneration
+        ) {
+          return
+        }
+
+        if (
+          !prices ||
+          Object.keys(prices).length === 0
+        ) {
+          return
+        }
+
+        updateDirectState({
+          prices,
+
+          status: 'connected',
+
+          error: null,
+
+          lastUpdateTime: Date.now(),
+
+          refreshKey:
+            directState.refreshKey + 1,
+        })
+      },
+
+      onError: (error) => {
+        if (
+          generation !== directGeneration
+        ) {
+          return
+        }
+
+        updateDirectState({
+          prices: {},
+
+          status: 'error',
+
+          error:
+            error?.message ||
+            'Harem verileri alınamadı.',
+        })
+      },
+    })
+
+  } catch (error) {
+    updateDirectState({
+      prices: {},
+
+      status: 'error',
+
+      error:
+        error?.message ||
+        'Harem bağlantısı kurulamadı.',
+    })
+  }
+}
+
+function subscribeDirectMarket(listener) {
+  if (directDisconnectTimer) {
+    clearTimeout(directDisconnectTimer)
+
+    directDisconnectTimer = null
+  }
+
+  directSubscribers.add(listener)
+
+  startDirectConnection()
+
+  return () => {
+    directSubscribers.delete(listener)
+
+    if (directSubscribers.size === 0) {
+      directDisconnectTimer = setTimeout(
+        () => {
+          if (
+            directSubscribers.size !== 0
+          ) {
+            return
+          }
+
+          directGeneration++
+
+          disconnectHaremSocket()
+
+          directConnectionStarted = false
+
+          directDisconnectTimer = null
+
+          directState =
+            createDirectState()
+        },
+
+        DISCONNECT_DELAY
+      )
+    }
+  }
+}
+
+function getDirectSnapshot() {
+  return directState
+}
+
+// ==========================================
+// GECERSIZ KAYNAK KORUMASI
+// ==========================================
+
+const invalidSourceState = {
+  prices: {},
+
+  status: 'error',
+
+  error:
+    'VITE_MARKET_SOURCE ayarı geçersiz.',
+
+  lastUpdateTime: null,
+
+  isLive: false,
+}
+
+function subscribeInvalidSource() {
+  return () => {}
+}
+
+function getInvalidSourceSnapshot() {
+  return invalidSourceState
+}
+
+// ==========================================
+// AKTIF FIYAT KAYNAGI
+// ==========================================
+
+const subscribeMarket =
+  !VALID_SOURCE
+    ? subscribeInvalidSource
+    : USE_CENTRAL
+      ? subscribeCentralMarket
+      : subscribeDirectMarket
+
+const getMarketSnapshot =
+  !VALID_SOURCE
+    ? getInvalidSourceSnapshot
+    : USE_CENTRAL
+      ? getCentralMarketSnapshot
+      : getDirectSnapshot
+
+// ==========================================
+// KAYNAK ZAMANI
+// ==========================================
+
+function parseSourceTime(value) {
+  if (typeof value !== 'string') {
+    return null
+  }
+
+  const match = value.match(
+    /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2}):(\d{2})$/
+  )
+
+  if (!match) {
+    return null
+  }
+
+  const [
+    ,
+    day,
+    month,
+    year,
+    hour,
+    minute,
+    second,
+  ] = match
+
+  const timestamp = Date.parse(
+    `${year}-${month}-${day}` +
+    `T${hour}:${minute}:${second}+03:00`
+  )
+
+  if (!Number.isFinite(timestamp)) {
+    return null
+  }
+
+  const localDate = new Date(
+    timestamp + 3 * 60 * 60 * 1000
+  )
+
+  if (
+    localDate.getUTCFullYear() !== Number(year) ||
+    localDate.getUTCMonth() + 1 !== Number(month) ||
+    localDate.getUTCDate() !== Number(day) ||
+    localDate.getUTCHours() !== Number(hour) ||
+    localDate.getUTCMinutes() !== Number(minute) ||
+    localDate.getUTCSeconds() !== Number(second)
+  ) {
+    return null
+  }
+
+  return timestamp
+}
+
+// ==========================================
+// FIYAT GUNCELLIK KONTROLU
+// ==========================================
+
+function isFreshProduct(
+  code,
+  product,
+  now
+) {
+  if (!product) {
+    return false
+  }
+
+  const sourceTimestamp =
+    Number.isFinite(product.sourceTimestamp)
+      ? product.sourceTimestamp
+      : parseSourceTime(
+          product.sourceTime
+        )
+
+  const maxAge =
+    getMaxAge(code)
+
+  if (
+    !Number.isFinite(product.buy) ||
+    !Number.isFinite(product.sell) ||
+    product.buy <= 0 ||
+    product.sell <= 0 ||
+    product.sell < product.buy
+  ) {
+    return false
+  }
+
+  const sourceFresh = isFresh(
+    sourceTimestamp,
+    maxAge,
+    now
+  )
+
+  const receivedFresh = isFresh(
+    product.receivedAt,
+    maxAge,
+    now
+  )
+
+  const updatedFresh =
+    !USE_CENTRAL ||
+    isFresh(
+      product.updatedAt,
+      maxAge,
+      now
+    )
+
+  return (
+    sourceFresh &&
+    receivedFresh &&
+    updatedFresh
+  )
+}
+
+// ==========================================
+// SAYI FORMATLAMA
+// ==========================================
+
+const numberFormatter =
+  new Intl.NumberFormat('tr-TR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  })
+
+function formatNumber(value) {
+  if (
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    !Number.isFinite(Number(value))
+  ) {
     return 'Yükleniyor...'
   }
 
-  const roundedValue = Math.round(value / 50) * 50
-  return formatNumber(roundedValue)
+  return numberFormatter.format(
+    Number(value)
+  )
 }
 
-  const formatChange = (value) => {
-    if (value === null || value === undefined || Number.isNaN(value)) {
-      return '-'
-    }
-
-    const sign = value > 0 ? '+' : ''
-    return `${sign}${value.toFixed(2)}%`
+function formatChange(value) {
+  if (!Number.isFinite(value)) {
+    return '-'
   }
 
-  const getChangeStyles = (value) => {
-    if (value === null || value === undefined || Number.isNaN(value)) {
-      return {
-        color: '#facc15',
-        background: 'rgba(250,204,21,0.15)',
-      }
-    }
+  return (
+    `${value > 0 ? '+' : ''}` +
+    `${value.toFixed(2)}%`
+  )
+}
 
-    if (value > 0) {
-      return {
-        color: '#4ade80',
-        background: 'rgba(34,197,94,0.15)',
-      }
-    }
+// ==========================================
+// DEGISIM RENKLERI
+// ==========================================
 
-    if (value < 0) {
-      return {
-        color: '#f87171',
-        background: 'rgba(248,113,113,0.15)',
-      }
-    }
-
+function getChangeStyles(value) {
+  if (!Number.isFinite(value)) {
     return {
-      color: '#cbd5e1',
-      background: 'rgba(203,213,225,0.15)',
+      color: '#facc15',
+
+      background:
+        'rgba(250, 204, 21, 0.15)',
     }
   }
 
-  const createDisplayPair = (
-    basePrice,
-    buyCoef,
-    sellCoef,
-    buyOffset = 0,
-    sellOffset = 0
-  ) => {
-    if (!basePrice) {
-      return {
-        buy: 'Yükleniyor...',
-        sell: 'Yükleniyor...',
+  if (value > 0) {
+    return {
+      color: '#4ade80',
+
+      background:
+        'rgba(34, 197, 94, 0.15)',
+    }
+  }
+
+  if (value < 0) {
+    return {
+      color: '#f87171',
+
+      background:
+        'rgba(248, 113, 113, 0.15)',
+    }
+  }
+
+  return {
+    color: '#cbd5e1',
+
+    background:
+      'rgba(203, 213, 225, 0.15)',
+  }
+}
+
+// ==========================================
+// GUNLUK DEGISIM
+// ==========================================
+
+function getDailyChange(product) {
+  if (!product) {
+    return null
+  }
+
+  const currentPrice =
+    Number(product.sell)
+
+  const closingPrice =
+    Number(product.raw?.kapanis)
+
+  if (
+    !Number.isFinite(currentPrice) ||
+    !Number.isFinite(closingPrice) ||
+    currentPrice <= 0 ||
+    closingPrice <= 0
+  ) {
+    return null
+  }
+
+  return (
+    (
+      currentPrice - closingPrice
+    ) / closingPrice
+  ) * 100
+}
+
+const CHANGE_SOURCES = {
+  gramAltin: 'KULCEALTIN',
+
+  ayar22: 'AYAR22',
+
+  yeniCeyrek: 'CEYREK_YENI',
+
+  eskiCeyrek: 'CEYREK_ESKI',
+
+  yeniYarim: 'YARIM_YENI',
+
+  eskiYarim: 'YARIM_ESKI',
+
+  yeniTam: 'TEK_YENI',
+
+  eskiTam: 'TEK_ESKI',
+
+  ataAltin: 'ATA_YENI',
+
+  hurda8: 'ALTIN',
+
+  hurda14: 'ALTIN',
+
+  hurda18: 'ALTIN',
+
+  hurda22: 'ALTIN',
+}
+
+// ==========================================
+// HAFTA SONU KONTROLU
+// ==========================================
+
+const weekdayFormatter =
+  new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+
+    timeZone: 'Europe/Istanbul',
+  })
+
+function getIsWeekend(timestamp) {
+  const day = weekdayFormatter.format(
+    new Date(timestamp)
+  )
+
+  return (
+    day === 'Sat' ||
+    day === 'Sun'
+  )
+}
+
+// ==========================================
+// SON GUNCELLEME ZAMANI
+// ==========================================
+
+function formatUpdateTime(timestamp) {
+  if (!Number.isFinite(timestamp)) {
+    return '-'
+  }
+
+  return new Date(timestamp)
+    .toLocaleTimeString('tr-TR', {
+      timeZone: 'Europe/Istanbul',
+    })
+}
+
+// ==========================================
+// USE MARKET DATA
+// ==========================================
+
+function useMarketData(adminSettings = {}) {
+  const marketSnapshot =
+    useSyncExternalStore(
+      subscribeMarket,
+      getMarketSnapshot
+    )
+
+  const [now, setNow] =
+    useState(Date.now())
+
+  const [internetOnline, setInternetOnline] =
+    useState(
+      typeof navigator === 'undefined'
+        ? true
+        : navigator.onLine
+    )
+
+  // ========================================
+  // ZAMAN VE INTERNET TAKIBI
+  // ========================================
+
+  useEffect(() => {
+    const updateTime = () => {
+      setNow(Date.now())
+    }
+
+    const handleOffline = () => {
+      setInternetOnline(false)
+
+      updateTime()
+    }
+
+    const handleOnline = () => {
+      setInternetOnline(true)
+
+      updateTime()
+    }
+
+    const timer = setInterval(
+      updateTime,
+      CHECK_INTERVAL
+    )
+
+    window.addEventListener(
+      'offline',
+      handleOffline
+    )
+
+    window.addEventListener(
+      'online',
+      handleOnline
+    )
+
+    window.addEventListener(
+      'focus',
+      updateTime
+    )
+
+    document.addEventListener(
+      'visibilitychange',
+      updateTime
+    )
+
+    return () => {
+      clearInterval(timer)
+
+      window.removeEventListener(
+        'offline',
+        handleOffline
+      )
+
+      window.removeEventListener(
+        'online',
+        handleOnline
+      )
+
+      window.removeEventListener(
+        'focus',
+        updateTime
+      )
+
+      document.removeEventListener(
+        'visibilitychange',
+        updateTime
+      )
+    }
+  }, [])
+
+  // ========================================
+  // AKTIF BAGLANTI DURUMU
+  // ========================================
+
+  const sourceConnected =
+    VALID_SOURCE &&
+    (
+      USE_CENTRAL
+        ? marketSnapshot.isLive === true
+        : marketSnapshot.status === 'connected'
+    )
+
+  const isWeekend =
+    getIsWeekend(now)
+
+  // ========================================
+  // GUNCEL REFERANS FIYATLARI
+  // ========================================
+
+  const freshPrices = useMemo(() => {
+    if (
+      !internetOnline ||
+      !sourceConnected
+    ) {
+      return {}
+    }
+
+    const currentTime =
+      Math.max(
+        now,
+        Date.now()
+      )
+
+    if (USE_CENTRAL) {
+      const heartbeatFresh = isFresh(
+        marketSnapshot.lastHeartbeat,
+        15000,
+        currentTime
+      )
+
+      const publishFresh = isFresh(
+        marketSnapshot.lastPublishTime,
+        30000,
+        currentTime
+      )
+
+      const dataFresh = isFresh(
+        marketSnapshot.lastUpdateTime,
+        30000,
+        currentTime
+      )
+
+      if (
+        !heartbeatFresh ||
+        !publishFresh ||
+        !dataFresh
+      ) {
+        return {}
       }
     }
 
-    const rawBuy = basePrice * buyCoef
-    const rawSell = basePrice * sellCoef
+    return Object.fromEntries(
+      Object.entries(
+        marketSnapshot.prices || {}
+      ).filter(
+        ([code, product]) =>
+          isFreshProduct(
+            code,
+            product,
+            currentTime
+          )
+      )
+    )
 
-    const finalBuy = rawBuy - buyOffset
-    const finalSell = rawSell + sellOffset
+  }, [
+    marketSnapshot,
+    sourceConnected,
+    internetOnline,
+    now,
+  ])
 
-    return {
-      buy: roundPriceToFifty(finalBuy),
-      sell: roundPriceToFifty(finalSell),
-    }
-  }
+  // ========================================
+  // MAGAZAYA OZEL FIYAT HESAPLAMA
+  // ========================================
 
-  const createHurdaPair = (basePrice, milyem, buyOffset = 0) => {
-    if (!basePrice) {
-      return {
-        buy: 'Yükleniyor...',
-        sell: '-',
+  const calculatedMarketData =
+    useMemo(() => {
+      return calculateMarketPrices(
+        freshPrices,
+        adminSettings
+      )
+
+    }, [
+      freshPrices,
+      adminSettings,
+    ])
+
+  const allProductsReady =
+    calculatedMarketData.length > 0 &&
+    calculatedMarketData.every(
+      (product) => product.isReady
+    )
+
+  // Merkezi sistemde zorunlu fiyatlardan
+  // biri eksikse tum fiyatlari gizle.
+
+  const hideAllPrices =
+    !internetOnline ||
+    !sourceConnected ||
+    (
+      USE_CENTRAL &&
+      !allProductsReady
+    )
+
+  const visiblePrices =
+    useMemo(() => {
+      return hideAllPrices
+        ? {}
+        : freshPrices
+
+    }, [
+      hideAllPrices,
+      freshPrices,
+    ])
+
+  const marketData =
+    useMemo(() => {
+      const products =
+        hideAllPrices
+          ? calculateMarketPrices(
+              {},
+              adminSettings
+            )
+          : calculatedMarketData
+
+      return products.map(
+        (product) => {
+          const source =
+            visiblePrices[
+              CHANGE_SOURCES[product.key]
+            ]
+
+          const changeValue =
+            getDailyChange(source)
+
+          return {
+            ...product,
+
+            change:
+              formatChange(changeValue),
+
+            changeValue,
+          }
+        }
+      )
+
+    }, [
+      hideAllPrices,
+      calculatedMarketData,
+      adminSettings,
+      visiblePrices,
+    ])
+
+  // ========================================
+  // ONS VE DOLAR VERILERI
+  // ========================================
+
+  const ounce =
+    visiblePrices.ONS
+
+  const usdTry =
+    visiblePrices.USDTRY
+
+  const goldData =
+    useMemo(() => {
+      if (!ounce) {
+        return null
       }
-    }
 
-    const rawBuy = basePrice * milyem
-    const finalBuy = rawBuy - buyOffset
+      return {
+        ...ounce.raw,
 
-    return {
-      buy: roundPriceToFifty(finalBuy),
-      sell: '-',
-    }
-  }
+        price: ounce.sell,
 
-  const marketData = useMemo(() => {
-    const ouncePrice = Number(goldData?.price) || 0
-    const usdTry = Number(usdTryData?.rates?.TRY) || 0
+        symbol: 'XAU',
 
-    const dailyChangePercent =
-      ouncePrice && dailyBasePrice
-        ? ((ouncePrice - dailyBasePrice) / dailyBasePrice) * 100
-        : null
+        clientFetchedAt:
+          ounce.receivedAt,
+      }
 
-    const hasAltinGramTl =
-      ouncePrice && usdTry ? (ouncePrice / 31.1035) * usdTry : 0
+    }, [ounce])
 
-    const safetyBuffer = 1.001
+  const usdTryData =
+    useMemo(() => {
+      if (!usdTry) {
+        return null
+      }
 
-    const PRODUCT_COEFFICIENTS = {
-      gram: {
-        buy: 0.9935112088190092 * safetyBuffer,
-        sell: 1.0057828561271857 * safetyBuffer,
-      },
-      ayar22: {
-        buy: 0.9092588818799928 * safetyBuffer,
-        sell: 0.9500408842432925 * safetyBuffer,
-      },
-      yeniCeyrek: {
-        buy: 1.6293094709220012 * safetyBuffer,
-        sell: 1.6454422660467652 * safetyBuffer,
-      },
-      eskiCeyrek: {
-        buy: 1.6253094709220012 * safetyBuffer,
-        sell: 1.635422660467652 * safetyBuffer,
-      },
-      yeniYarim: {
-        buy: 3.2566666663934835 * safetyBuffer,
-        sell: 3.288836834589182 * safetyBuffer,
-      },
-      eskiYarim: {
-        buy: 3.22766663934835 * safetyBuffer,
-        sell: 3.260836834589182 * safetyBuffer,
-      },
-      yeniTam: {
-        buy: 6.4902830549009855 * safetyBuffer,
-        sell: 6.5556259716740165 * safetyBuffer,
-      },
-      eskiTam: {
-        buy: 6.4232830549009855 * safetyBuffer,
-        sell: 6.4726259716740165 * safetyBuffer,
-      },
-      ataAltin: {
-        buy: 6.689449460704767 * safetyBuffer,
-        sell: 6.665226707599663 * safetyBuffer,
-      },
-    }
+      return {
+        rates: {
+          TRY: usdTry.sell,
+        },
 
-    const gram24Base = hasAltinGramTl
+        clientFetchedAt:
+          usdTry.receivedAt,
+      }
 
-    return [
-      {
-        name: '24 Ayar Gram',
-        ...createDisplayPair(
-          gram24Base,
-          PRODUCT_COEFFICIENTS.gram.buy,
-          PRODUCT_COEFFICIENTS.gram.sell,
-          Number(adminSettings?.gramAltin?.buyOffset) || 0,
-          Number(adminSettings?.gramAltin?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: '22 Ayar Gram',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.ayar22.buy,
-          PRODUCT_COEFFICIENTS.ayar22.sell,
-          Number(adminSettings?.ayar22?.buyOffset) || 0,
-          Number(adminSettings?.ayar22?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: 'Yeni Çeyrek',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.yeniCeyrek.buy,
-          PRODUCT_COEFFICIENTS.yeniCeyrek.sell,
-          Number(adminSettings?.yeniCeyrek?.buyOffset) || 0,
-          Number(adminSettings?.yeniCeyrek?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: 'Eski Çeyrek',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.eskiCeyrek.buy,
-          PRODUCT_COEFFICIENTS.eskiCeyrek.sell,
-          Number(adminSettings?.eskiCeyrek?.buyOffset) || 0,
-          Number(adminSettings?.eskiCeyrek?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: 'Yeni Yarım',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.yeniYarim.buy,
-          PRODUCT_COEFFICIENTS.yeniYarim.sell,
-          Number(adminSettings?.yeniYarim?.buyOffset) || 0,
-          Number(adminSettings?.yeniYarim?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: 'Eski Yarım',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.eskiYarim.buy,
-          PRODUCT_COEFFICIENTS.eskiYarim.sell,
-          Number(adminSettings?.eskiYarim?.buyOffset) || 0,
-          Number(adminSettings?.eskiYarim?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: 'Yeni Tam',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.yeniTam.buy,
-          PRODUCT_COEFFICIENTS.yeniTam.sell,
-          Number(adminSettings?.yeniTam?.buyOffset) || 0,
-          Number(adminSettings?.yeniTam?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: 'Eski Tam',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.eskiTam.buy,
-          PRODUCT_COEFFICIENTS.eskiTam.sell,
-          Number(adminSettings?.eskiTam?.buyOffset) || 0,
-          Number(adminSettings?.eskiTam?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: 'Ata Altın',
-        ...createDisplayPair(
-          hasAltinGramTl,
-          PRODUCT_COEFFICIENTS.ataAltin.buy,
-          PRODUCT_COEFFICIENTS.ataAltin.sell,
-          Number(adminSettings?.ataAltin?.buyOffset) || 0,
-          Number(adminSettings?.ataAltin?.sellOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: '8 Ayar Hurda',
-        ...createHurdaPair(
-          gram24Base,
-          0.25,
-          Number(adminSettings?.hurda8?.buyOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: '14 Ayar Hurda',
-        ...createHurdaPair(
-          gram24Base,
-          0.475,
-          Number(adminSettings?.hurda14?.buyOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: '18 Ayar Hurda',
-        ...createHurdaPair(
-          gram24Base,
-          0.675,
-          Number(adminSettings?.hurda18?.buyOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-      {
-        name: '22 Ayar Hurda',
-        ...createHurdaPair(
-          gram24Base,
-          0.875,
-          Number(adminSettings?.hurda22?.buyOffset) || 0
-        ),
-        change: formatChange(dailyChangePercent),
-        changeValue: dailyChangePercent,
-      },
-    ]
-  }, [goldData, usdTryData, dailyBasePrice, refreshKey, adminSettings])
+    }, [usdTry])
 
-  const isLive = !error
+  const dailyBasePrice =
+    Number(ounce?.raw?.kapanis) > 0
+      ? Number(ounce.raw.kapanis)
+      : null
 
-  const now = new Date()
-  const day = now.getDay()
-  const isWeekend = day === 0 || day === 6
+  // ========================================
+  // PIYASA DURUMU
+  // ========================================
+
+  const isLive =
+    internetOnline &&
+    sourceConnected &&
+    allProductsReady &&
+    !isWeekend
+
+  const loading =
+    internetOnline &&
+    marketSnapshot.status === 'connecting'
 
   let statusText = 'Canlı'
+
   let statusType = 'live'
 
-  if (!isLive) {
-    statusText = 'Bağlantı Kesildi'
+  let error =
+    marketSnapshot.error || null
+
+  let connectionStatus =
+    sourceConnected
+      ? 'connected'
+      : marketSnapshot.status
+
+  if (!VALID_SOURCE) {
+    statusText =
+      'Geçersiz fiyat kaynağı'
+
     statusType = 'offline'
+
+    connectionStatus = 'error'
+
+  } else if (!internetOnline) {
+    statusText =
+      'İnternet bağlantısı yok'
+
+    statusType = 'offline'
+
+    connectionStatus = 'disconnected'
+
+    error =
+      'İnternet bağlantısı yok.'
+
+  } else if (
+    marketSnapshot.status === 'connecting' ||
+    marketSnapshot.status === 'reconnecting'
+  ) {
+    statusText =
+      'Bağlanıyor...'
+
+    statusType = 'offline'
+
+  } else if (!sourceConnected) {
+    statusText =
+      USE_CENTRAL
+        ? (
+            marketSnapshot.statusText ||
+            'Merkezi fiyat akışı kapalı'
+          )
+        : 'Bağlantı kesildi'
+
+    statusType = 'offline'
+
+    error =
+      error || statusText
+
+  } else if (!allProductsReady) {
+    statusText =
+      'Güncel fiyat bekleniyor'
+
+    statusType = 'offline'
+
+    connectionStatus = 'stale'
+
+    error =
+      'Bazı fiyatlar eksik veya güncel değil.'
+
   } else if (isWeekend) {
-    statusText = 'Hafta Sonu (Fiyatlar Sabit)'
+    statusText =
+      'Hafta Sonu'
+
     statusType = 'weekend'
   }
 
-    return {
-      marketData,
-      goldData,
-      usdTryData,
-      loading,
-      error,
-      dailyBasePrice,
-      formatNumber,
-      getChangeStyles,
-      refreshKey,
-      lastUpdateTime: new Date().toLocaleTimeString('tr-TR'),
-      isLive: !error,
-      isLive,
-      statusText,
-      statusType,
-      lastUpdateTime: new Date().toLocaleTimeString('tr-TR'),
-}
+  // ========================================
+  // GUNCELLEME ANAHTARI
+  // ========================================
+
+  const refreshKey =
+    useMemo(() => {
+      if (hideAllPrices) {
+        return 0
+      }
+
+      return Object.values(
+        visiblePrices
+      ).reduce(
+        (latest, product) =>
+          Math.max(
+            latest,
+            product.updatedAt ||
+            product.receivedAt ||
+            0
+          ),
+
+        0
+      )
+
+    }, [
+      visiblePrices,
+      hideAllPrices,
+    ])
+
+  const lastUpdateTime =
+    formatUpdateTime(
+      marketSnapshot.lastUpdateTime
+    )
+
+  // ========================================
+  // MEVCUT BILESENLERLE UYUMLU CIKTI
+  // ========================================
+
+  return {
+    marketData,
+
+    goldData,
+
+    usdTryData,
+
+    loading,
+
+    error,
+
+    dailyBasePrice,
+
+    formatNumber,
+
+    getChangeStyles,
+
+    refreshKey,
+
+    lastUpdateTime,
+
+    isLive,
+
+    statusText,
+
+    statusType,
+
+    haremPrices: visiblePrices,
+
+    connectionStatus,
+
+    allProductsReady:
+      allProductsReady &&
+      !hideAllPrices,
+
+    source: 'Harem Altın',
+
+    // Yeni merkezi sistem alanlari
+
+    marketSource: MARKET_SOURCE,
+
+    isCentralMode: USE_CENTRAL,
+
+    internetOnline,
+
+    realtimeConnected:
+      USE_CENTRAL
+        ? marketSnapshot.realtimeConnected === true
+        : null,
+
+    databaseHealthy:
+      USE_CENTRAL
+        ? marketSnapshot.databaseHealthy === true
+        : null,
+
+    serverConnected:
+      USE_CENTRAL
+        ? marketSnapshot.serverConnected === true
+        : null,
+
+    lastHeartbeat:
+      USE_CENTRAL
+        ? marketSnapshot.lastHeartbeat
+        : null,
+
+    lastPublishTime:
+      USE_CENTRAL
+        ? marketSnapshot.lastPublishTime
+        : null,
+
+    missingCodes:
+      USE_CENTRAL
+        ? marketSnapshot.missingCodes || []
+        : [],
+  }
 }
 
 export default useMarketData
