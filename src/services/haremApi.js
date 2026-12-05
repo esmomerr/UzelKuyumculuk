@@ -5,6 +5,7 @@ const HAREM_SOCKET_URL =
   'https://hrmsocketonly.haremaltin.com'
 
 const MAX_SOURCE_AGE = 30000
+const MAX_WEEKEND_AGE = 72 * 60 * 60 * 1000
 const MAX_FUTURE_TOLERANCE = 5000
 
 let socket = null
@@ -27,17 +28,54 @@ export const HAREM_PRODUCT_CODES = {
   dolar: 'USDTRY',
 }
 
-// Yalnizca kullandigimiz urunleri isle.
 const allowedCodes = new Set(
   Object.values(HAREM_PRODUCT_CODES)
 )
 
 // ==========================================
-// TARIH VE FIYAT KONTROLLERI
+// TURKIYE SAATI VE HAFTA SONU
+// ==========================================
+
+const TURKEY_OFFSET = 3 * 60 * 60 * 1000
+
+const getTurkeyDate = (timestamp) => {
+  return new Date(timestamp + TURKEY_OFFSET)
+}
+
+export const isHaremWeekend = (
+  timestamp = Date.now()
+) => {
+  const day =
+    getTurkeyDate(timestamp).getUTCDay()
+
+  return day === 0 || day === 6
+}
+
+const getWeekendStart = (timestamp) => {
+  const date = getTurkeyDate(timestamp)
+
+  const day = date.getUTCDay()
+
+  const daysSinceFriday =
+    (day + 7 - 5) % 7
+
+  date.setUTCDate(
+    date.getUTCDate() - daysSinceFriday
+  )
+
+  date.setUTCHours(0, 0, 0, 0)
+
+  return date.getTime() - TURKEY_OFFSET
+}
+
+// ==========================================
+// TARIH KONTROLU
 // ==========================================
 
 const parseSourceTime = (value) => {
-  if (typeof value !== 'string') return null
+  if (typeof value !== 'string') {
+    return null
+  }
 
   const match = value.match(
     /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2}):(\d{2})$/
@@ -59,10 +97,66 @@ const parseSourceTime = (value) => {
     `${year}-${month}-${day}T${hour}:${minute}:${second}+03:00`
   )
 
-  return Number.isFinite(timestamp)
-    ? timestamp
-    : null
+  if (!Number.isFinite(timestamp)) {
+    return null
+  }
+
+  const date = getTurkeyDate(timestamp)
+
+  if (
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() + 1 !== Number(month) ||
+    date.getUTCDate() !== Number(day) ||
+    date.getUTCHours() !== Number(hour) ||
+    date.getUTCMinutes() !== Number(minute) ||
+    date.getUTCSeconds() !== Number(second)
+  ) {
+    return null
+  }
+
+  return timestamp
 }
+
+// ==========================================
+// KAYNAK GUNCELLIK KONTROLU
+// ==========================================
+
+export const isHaremSourceTimeValid = (
+  sourceTimestamp,
+  now = Date.now()
+) => {
+  if (
+    !Number.isFinite(sourceTimestamp) ||
+    !Number.isFinite(now)
+  ) {
+    return false
+  }
+
+  const age = now - sourceTimestamp
+
+  if (age < -MAX_FUTURE_TOLERANCE) {
+    return false
+  }
+
+  // Hafta ici mevcut guvenlik kurali.
+  if (!isHaremWeekend(now)) {
+    return age <= MAX_SOURCE_AGE
+  }
+
+  // Hafta sonu yalnizca ilgili cuma,
+  // cumartesi ve pazar verileri kabul edilir.
+  const weekendStart =
+    getWeekendStart(now)
+
+  return (
+    age <= MAX_WEEKEND_AGE &&
+    sourceTimestamp >= weekendStart
+  )
+}
+
+// ==========================================
+// FIYAT KONTROLLERI
+// ==========================================
 
 const isValidPrice = (buy, sell) => {
   return (
@@ -70,6 +164,8 @@ const isValidPrice = (buy, sell) => {
     Number.isFinite(sell) &&
     buy > 0 &&
     sell > 0 &&
+    buy < 1000000000 &&
+    sell < 1000000000 &&
     sell >= buy
   )
 }
@@ -98,17 +194,21 @@ export const connectHaremSocket = ({
 
   socket = io(HAREM_SOCKET_URL, {
     path: '/socket.io/',
+
     transports: ['websocket'],
 
     reconnection: true,
+
     reconnectionAttempts: Infinity,
 
     reconnectionDelay: 2000,
+
     reconnectionDelayMax: 30000,
 
     randomizationFactor: 0.5,
 
     timeout: 10000,
+
     autoConnect: false,
   })
 
@@ -123,12 +223,20 @@ export const connectHaremSocket = ({
       '[HAREM] Bağlantı başarılı'
     )
 
+    console.log(
+      '[HAREM] Fiyat modu:',
+      isHaremWeekend()
+        ? 'Hafta sonu referans fiyatları'
+        : 'Canlı piyasa'
+    )
+
     onStatus?.('connected')
+
     onPrices?.({})
   })
 
   // ========================================
-  // CANLI FIYATLAR
+  // FIYAT VERILERI
   // ========================================
 
   socket.on('price_changed', (payload) => {
@@ -140,12 +248,19 @@ export const connectHaremSocket = ({
     }
 
     const now = Date.now()
-    const updatedPrices = {}
+
+    const nextPrices = {
+      ...latestPrices,
+    }
+
+    let cacheChanged = false
+    let acceptedCount = 0
 
     Object.entries(payload.data).forEach(
       ([code, item]) => {
-        // Kullanilmayan urunleri sessizce atla.
-        if (!allowedCodes.has(code)) return
+        if (!allowedCodes.has(code)) {
+          return
+        }
 
         if (
           !item ||
@@ -154,46 +269,18 @@ export const connectHaremSocket = ({
           return
         }
 
-        const buy = Number(item.alis)
-        const sell = Number(item.satis)
-
-        // Gecersiz fiyat kontrolu.
-        if (!isValidPrice(buy, sell)) {
-          console.warn(
-            '[HAREM] Geçersiz fiyat:',
-            code
-          )
-
-          return
-        }
-
         const sourceTimestamp =
           parseSourceTime(item.tarih)
 
-        // Tarihi olmayan veri kabul edilmez.
         if (sourceTimestamp === null) {
           return
         }
 
-        const sourceAge =
-          now - sourceTimestamp
-
-        // Eski tarihli veri kontrolu.
-        if (sourceAge > MAX_SOURCE_AGE) {
-          return
-        }
-
-        // Gelecek tarihli veri kontrolu.
-        if (
-          sourceAge < -MAX_FUTURE_TOLERANCE
-        ) {
-          return
-        }
-
         const previousPrice =
-          latestPrices[code]
+          nextPrices[code]
 
-        // Eski paket yeni fiyatin ustune yazamaz.
+        // Eski paket yeni fiyatin
+        // ustune yazamaz.
         if (
           previousPrice &&
           sourceTimestamp <
@@ -202,33 +289,70 @@ export const connectHaremSocket = ({
           return
         }
 
-        updatedPrices[code] = {
+        // Kaynak zamani guvenlik kontrolu.
+        if (
+          !isHaremSourceTimeValid(
+            sourceTimestamp,
+            now
+          )
+        ) {
+          return
+        }
+
+        const buy = Number(item.alis)
+
+        const sell = Number(item.satis)
+
+        // Gecersiz fiyatlari kaldir.
+        if (!isValidPrice(buy, sell)) {
+          console.warn(
+            '[HAREM] Geçersiz fiyat:',
+            code
+          )
+
+          if (nextPrices[code]) {
+            delete nextPrices[code]
+
+            cacheChanged = true
+          }
+
+          return
+        }
+
+        nextPrices[code] = {
           code,
+
           buy,
+
           sell,
 
           sourceTime: item.tarih,
+
           sourceTimestamp,
 
           receivedAt: now,
 
+          isWeekendReference:
+            isHaremWeekend(now),
+
           raw: item,
         }
+
+        cacheChanged = true
+
+        acceptedCount++
       }
     )
 
-    if (
-      Object.keys(updatedPrices).length === 0
-    ) {
+    if (!cacheChanged) {
       return
     }
 
-    latestPrices = {
-      ...latestPrices,
-      ...updatedPrices,
-    }
+    latestPrices = nextPrices
 
-    lastUpdateTime = now
+    if (acceptedCount > 0) {
+      lastUpdateTime = now
+    }
 
     onPrices?.({
       ...latestPrices,
@@ -249,9 +373,7 @@ export const connectHaremSocket = ({
 
     onStatus?.('disconnected')
 
-    // Sunucu tarafindan baglanti kesildiyse
-    // Socket.IO otomatik baglanmayabilir.
-    // Sunucu kararini zorlamadan bekle.
+    onPrices?.({})
   })
 
   // ========================================
@@ -267,6 +389,7 @@ export const connectHaremSocket = ({
     )
 
     onStatus?.('error')
+
     onError?.(error)
   })
 
@@ -343,6 +466,7 @@ export const isHaremConnected = () => {
 export const disconnectHaremSocket = () => {
   if (socket) {
     socket.removeAllListeners()
+
     socket.io.removeAllListeners()
 
     socket.disconnect()

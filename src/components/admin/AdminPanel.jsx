@@ -1,4 +1,3 @@
-
 import {
   useEffect,
   useMemo,
@@ -16,9 +15,7 @@ import {
   updateSecondMarketSetting,
 } from '../../lib/secondMarketSettings'
 
-import {
-  signOutAdmin,
-} from '../../lib/auth'
+import { signOutAdmin } from '../../lib/auth'
 
 import {
   createMarketLog,
@@ -37,7 +34,7 @@ import {
 // ==========================================
 
 const products = PRODUCT_DEFINITIONS.map(
-  (product) => ({
+  product => ({
     key: product.key,
     title: product.name,
     showSell: !product.isScrap,
@@ -50,27 +47,26 @@ const stepValues = [-50, -10, 10, 50]
 // FIYAT FORMATLAMA
 // ==========================================
 
-const formatCurrency = (value) => {
+const formatCurrency = value => {
+  if (!Number.isFinite(value)) {
+    return '—'
+  }
+
+  return new Intl.NumberFormat('tr-TR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(value) + ' TL'
+}
+
+const formatDifference = value => {
   if (!Number.isFinite(value)) {
     return '—'
   }
 
   return (
-    new Intl.NumberFormat('tr-TR', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(value) + ' TL'
+    (value > 0 ? '+' : '') +
+    formatCurrency(value)
   )
-}
-
-const formatDifference = (value) => {
-  if (!Number.isFinite(value)) {
-    return '—'
-  }
-
-  const sign = value > 0 ? '+' : ''
-
-  return sign + formatCurrency(value)
 }
 
 const getOffsets = (settings, productKey) => {
@@ -85,7 +81,7 @@ const getOffsets = (settings, productKey) => {
   }
 }
 
-const isValidOffset = (value) => {
+const isValidOffset = value => {
   return (
     value !== '' &&
     value !== null &&
@@ -167,14 +163,14 @@ function OffsetInput({
           step="1"
           value={value}
           disabled={disabled}
-          onChange={(event) =>
+          onChange={event =>
             onChange(event.target.value)
           }
         />
       </label>
 
       <div className="admin-step-grid">
-        {stepValues.map((amount) => (
+        {stepValues.map(amount => (
           <button
             key={amount}
             type="button"
@@ -182,9 +178,7 @@ function OffsetInput({
             disabled={disabled}
             onClick={() => onStep(amount)}
           >
-            {amount > 0
-              ? `+${amount}`
-              : amount}
+            {amount > 0 ? `+${amount}` : amount}
           </button>
         ))}
       </div>
@@ -261,13 +255,13 @@ function AdminPanel({
   const isSaving = Boolean(savingKey)
 
   // ========================================
-  // TASLAK AYARLARINI BIRLESTIR
+  // TASLAK AYARLARI
   // ========================================
 
   const draftSettings = useMemo(() => {
     const result = {}
 
-    products.forEach((product) => {
+    products.forEach(product => {
       result[product.key] = {
         ...getOffsets(
           activeSettings,
@@ -292,8 +286,11 @@ function AdminPanel({
     activeMarketState?.connectionStatus ||
     'connecting'
 
-  const isLive =
-    activeMarketState?.isLive === true
+  const canEditPrices =
+    activeMarketState?.canEditPrices === true
+
+  const isWeekendReference =
+    activeMarketState?.isWeekendReference === true
 
   const lastUpdateTime =
     activeMarketState?.lastUpdateTime || '—'
@@ -316,7 +313,7 @@ function AdminPanel({
     const marketData =
       activeMarketState?.marketData || []
 
-    marketData.forEach((product) => {
+    marketData.forEach(product => {
       result[product.key] = product
     })
 
@@ -336,7 +333,7 @@ function AdminPanel({
 
     const result = {}
 
-    calculatedPrices.forEach((product) => {
+    calculatedPrices.forEach(product => {
       result[product.key] = product
     })
 
@@ -344,11 +341,11 @@ function AdminPanel({
   }, [haremPrices, draftSettings])
 
   // ========================================
-  // KAYDEDILMEMIS URUN SAYISI
+  // KAYDEDILMEMIS URUNLER
   // ========================================
 
   const unsavedCount = products.filter(
-    (product) => {
+    product => {
       const current = getOffsets(
         activeSettings,
         product.key
@@ -359,12 +356,15 @@ function AdminPanel({
 
       return (
         !isValidOffset(draft.buyOffset) ||
+
         Number(draft.buyOffset) !==
           current.buyOffset ||
+
         (
           product.showSell &&
           (
             !isValidOffset(draft.sellOffset) ||
+
             Number(draft.sellOffset) !==
               current.sellOffset
           )
@@ -410,7 +410,7 @@ function AdminPanel({
   // MAGAZA DEGISTIR
   // ========================================
 
-  const handleStoreChange = (event) => {
+  const handleStoreChange = event => {
     if (saveLock.current) return
 
     setSelectedStore(event.target.value)
@@ -429,7 +429,7 @@ function AdminPanel({
   ) => {
     if (saveLock.current) return
 
-    setStoreDrafts((previousDrafts) => {
+    setStoreDrafts(previousDrafts => {
       const previousStoreDrafts =
         previousDrafts[selectedStore] || {}
 
@@ -462,7 +462,7 @@ function AdminPanel({
   ) => {
     if (saveLock.current) return
 
-    setStoreDrafts((previousDrafts) => {
+    setStoreDrafts(previousDrafts => {
       const previousStoreDrafts =
         previousDrafts[selectedStore] || {}
 
@@ -471,8 +471,8 @@ function AdminPanel({
 
       const currentValue = Number(
         previousProductDraft[field] ??
-          activeSettings[productKey]?.[field] ??
-          0
+        activeSettings?.[productKey]?.[field] ??
+        0
       )
 
       return {
@@ -506,7 +506,7 @@ function AdminPanel({
     storeKey,
     productKey
   ) => {
-    setStoreDrafts((previousDrafts) => {
+    setStoreDrafts(previousDrafts => {
       const nextStoreDrafts = {
         ...previousDrafts[storeKey],
       }
@@ -525,7 +525,7 @@ function AdminPanel({
   // DEGISIKLIKLERI GERI AL
   // ========================================
 
-  const handleReset = (productKey) => {
+  const handleReset = productKey => {
     if (saveLock.current) return
 
     clearProductDraft(
@@ -544,11 +544,11 @@ function AdminPanel({
   // FIYAT FARKLARINI KAYDET
   // ========================================
 
-  const handleSave = async (productKey) => {
+  const handleSave = async productKey => {
     if (saveLock.current) return
 
     const product = products.find(
-      (item) => item.key === productKey
+      item => item.key === productKey
     )
 
     if (!product) return
@@ -568,22 +568,26 @@ function AdminPanel({
     const preview =
       previewPriceMap[productKey]
 
-    // Guncel veri olmadan kaydetme.
+    // Hafta ici canli fiyat veya
+    // hafta sonu gecerli referans gereklidir.
+
     if (
-      !isLive ||
+      !canEditPrices ||
       connectionStatus !== 'connected' ||
-      !preview?.isReady
+      !preview?.isReady ||
+      !navigator.onLine
     ) {
       setMessageType('error')
 
       setMessage(
-        'Güncel Harem verisi bulunmadığı için kayıt yapılamaz.'
+        'Kullanılabilir Harem referansı bulunmadığı için kayıt yapılamaz.'
       )
 
       return
     }
 
-    // Gecersiz fark kontrolu.
+    // Gecersiz fiyat farki kontrolu.
+
     if (
       !isValidOffset(draft?.buyOffset) ||
       (
@@ -615,6 +619,7 @@ function AdminPanel({
         : 0
 
     // Degisiklik yoksa kaydetme.
+
     if (
       oldBuyOffset === newBuyOffset &&
       oldSellOffset === newSellOffset
@@ -652,7 +657,7 @@ function AdminPanel({
       }
 
       // ====================================
-      // ANA MAGAZA KAYIT ISLEMI
+      // GEBZE CENTER KAYIT ISLEMI
       // ====================================
 
       if (storeKey === 'main') {
@@ -665,7 +670,7 @@ function AdminPanel({
         settingsSaved = true
 
         setAdminSettings(
-          (previousSettings) => ({
+          previousSettings => ({
             ...previousSettings,
 
             [productKey]: {
@@ -688,7 +693,7 @@ function AdminPanel({
         settingsSaved = true
 
         setSecondAdminSettings(
-          (previousSettings) => ({
+          previousSettings => ({
             ...previousSettings,
 
             [productKey]: {
@@ -699,8 +704,6 @@ function AdminPanel({
         )
       }
 
-      // Sadece kaydedilen urunun
-      // taslagini temizle.
       clearProductDraft(
         storeKey,
         productKey
@@ -759,9 +762,7 @@ function AdminPanel({
       )
 
       setMessageType(
-        settingsSaved
-          ? 'warning'
-          : 'error'
+        settingsSaved ? 'warning' : 'error'
       )
 
       setMessage(
@@ -875,7 +876,9 @@ function AdminPanel({
           <div>
             <h4>Canlı Piyasa Bağlantısı</h4>
 
-            <p>Veri kaynağı: Harem Altın</p>
+            <p>
+              Veri kaynağı: Harem Altın
+            </p>
           </div>
 
           <div
@@ -891,7 +894,11 @@ function AdminPanel({
               </span>
 
               <span className="live-time">
-                Son veri: {lastUpdateTime}
+                {isWeekendReference
+                  ? 'Referans tarihi: '
+                  : 'Son veri: '}
+
+                {lastUpdateTime}
               </span>
             </div>
           </div>
@@ -914,7 +921,7 @@ function AdminPanel({
                 Object.values(
                   currentPriceMap
                 ).filter(
-                  (product) => product.isReady
+                  product => product.isReady
                 ).length
               }
               /{products.length}
@@ -936,9 +943,26 @@ function AdminPanel({
           </div>
         </div>
 
-        {!isLive && (
+        {isWeekendReference && (
+          <div className="admin-price-protection warning">
+            <strong>
+              Hafta sonu referans fiyatları
+            </strong>
+
+            <p>
+              Gösterilen fiyatlar canlı piyasa
+              fiyatı değildir. Harem tarafından
+              iletilen son geçerli referans
+              fiyatları kullanılmaktadır.
+              Mağaza fiyat farklarını
+              düzenleyebilirsiniz.
+            </p>
+          </div>
+        )}
+
+        {!canEditPrices && (
           <div className="admin-connection-warning">
-            Güncel canlı piyasa verisi bulunmuyor.
+            Kullanılabilir piyasa referansı bulunmuyor.
             Güvenlik nedeniyle fiyat farklarını
             kaydetme işlemi geçici olarak
             devre dışı bırakıldı.
@@ -948,13 +972,13 @@ function AdminPanel({
 
       {/* MAGAZA SECIMI */}
 
-      <div className="admin-store-selector">
-        <label htmlFor="store-selector">
-          Fiyat Listesi
+      <div className="admin-store-select">
+        <label htmlFor="selected-store">
+          Mağaza Seçimi
         </label>
 
         <select
-          id="store-selector"
+          id="selected-store"
           value={selectedStore}
           onChange={handleStoreChange}
           disabled={isSaving}
@@ -967,50 +991,12 @@ function AdminPanel({
             Çarşı Mağazası
           </option>
         </select>
-
-        <div
-          className={
-            `admin-store-indicator ${
-              selectedStore === 'main'
-                ? 'main'
-                : 'carsi'
-            }`
-          }
-        >
-          Şu anda düzenlenen liste:
-
-          <strong>
-            {selectedStoreTitle}
-          </strong>
-        </div>
-      </div>
-
-      {/* FIYATLANDIRMA ACIKLAMASI */}
-
-      <div className="admin-pricing-info">
-        <strong>
-          Fiyatlandırma kuralları
-        </strong>
-
-        <p>
-          Alış farkı Harem referans alış fiyatından
-          düşülür. Satış farkı Harem referans satış
-          fiyatına eklenir. Alış fiyatları aşağıya,
-          satış fiyatları yukarıya 50 TL
-          katlarına yuvarlanır.
-        </p>
-
-        <p>
-          Satış fiyatı Harem referans satışının
-          altında kalamaz. Alış ve satış arasında
-          en az 50 TL fark korunur.
-        </p>
       </div>
 
       {/* URUN KARTLARI */}
 
       <div className="admin-grid">
-        {products.map((product) => {
+        {products.map(product => {
           const current =
             currentPriceMap[product.key]
 
@@ -1020,7 +1006,7 @@ function AdminPanel({
           const draft =
             draftSettings[product.key]
 
-          const savedOffsets = getOffsets(
+          const saved = getOffsets(
             activeSettings,
             product.key
           )
@@ -1034,12 +1020,14 @@ function AdminPanel({
 
           const hasChanges =
             !validOffsets ||
+
             Number(draft.buyOffset) !==
-              savedOffsets.buyOffset ||
+              saved.buyOffset ||
+
             (
               product.showSell &&
               Number(draft.sellOffset) !==
-                savedOffsets.sellOffset
+                saved.sellOffset
             )
 
           const isReady =
@@ -1047,7 +1035,7 @@ function AdminPanel({
             preview?.isReady === true
 
           const canSave =
-            isLive &&
+            canEditPrices &&
             connectionStatus === 'connected' &&
             isReady &&
             hasChanges &&
@@ -1141,14 +1129,14 @@ function AdminPanel({
                 label="Alış Farkı (TL)"
                 value={draft.buyOffset}
                 disabled={isSaving}
-                onChange={(value) =>
+                onChange={value =>
                   handleChange(
                     product.key,
                     'buyOffset',
                     value
                   )
                 }
-                onStep={(amount) =>
+                onStep={amount =>
                   handleStepChange(
                     product.key,
                     'buyOffset',
@@ -1164,14 +1152,14 @@ function AdminPanel({
                   label="Satış Farkı (TL)"
                   value={draft.sellOffset}
                   disabled={isSaving}
-                  onChange={(value) =>
+                  onChange={value =>
                     handleChange(
                       product.key,
                       'sellOffset',
                       value
                     )
                   }
-                  onStep={(amount) =>
+                  onStep={amount =>
                     handleStepChange(
                       product.key,
                       'sellOffset',
@@ -1351,7 +1339,7 @@ function AdminPanel({
               Henüz log yok.
             </p>
           ) : (
-            logs.map((log) => (
+            logs.map(log => (
               <div
                 className="admin-log-item"
                 key={log.id}
