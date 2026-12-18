@@ -43,11 +43,11 @@ function Hero({ marketState }) {
                       {statusText}
                     </span>
 
-                    {statusType !== 'offline' && (
-                      <small className="live-time">
-                        Son Güncelleme: {lastUpdateTime}
-                      </small>
-                    )}
+                    <span className="live-time">
+                      Piyasa Saati: {new Date().toLocaleTimeString('tr-TR', {
+                        timeZone: 'Europe/Istanbul',
+                      })}
+                    </span>
                   </div>
                 </div>
               </div>

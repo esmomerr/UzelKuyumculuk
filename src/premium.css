@@ -1,0 +1,1113 @@
+/* =========================================
+   UZEL KUYUMCULUK
+   PREMIUM MARKET INTERFACE
+========================================= */
+
+:root {
+  color-scheme: dark;
+
+  --bg-main: #101113;
+  --bg-soft: #151719;
+  --bg-soft-2: #0c0d0f;
+
+  --card-bg: #191b1e;
+  --card-hover: #202226;
+  --surface-inner: #131517;
+
+  --border-color: rgba(216, 186, 127, 0.15);
+  --border-strong: rgba(216, 186, 127, 0.35);
+
+  --text-main: #f5f2eb;
+  --text-soft: #aaa9a4;
+
+  --gold: #d8ba7f;
+  --gold-dark: #bd9858;
+  --gold-soft: rgba(216, 186, 127, 0.09);
+
+  --navbar-bg: rgba(16, 17, 19, 0.95);
+  --ticker-bg: #141618;
+  --topbar-bg: #0c0d0f;
+
+  --table-header: #222326;
+  --table-hover: rgba(216, 186, 127, 0.045);
+
+  --success: #35c58b;
+  --danger: #f87171;
+  --warning: #e6b85c;
+
+  --shadow-soft: 0 16px 48px rgba(0, 0, 0, 0.28);
+  --premium-radius: 20px;
+
+  --table-row-height: 58px;
+  --table-head-height: 48px;
+}
+
+/* =========================================
+   GUNDUZ MODU
+========================================= */
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-main: #f7f5f0;
+  --bg-soft: #efede7;
+  --bg-soft-2: #e8e4dc;
+
+  --card-bg: #ffffff;
+  --card-hover: #faf8f3;
+  --surface-inner: #f5f3ee;
+
+  --border-color: rgba(81, 65, 37, 0.12);
+  --border-strong: rgba(143, 107, 48, 0.32);
+
+  --text-main: #252624;
+  --text-soft: #68675f;
+
+  --gold: #896026;
+  --gold-dark: #71501f;
+  --gold-soft: rgba(172, 128, 52, 0.10);
+
+  --navbar-bg: rgba(247, 245, 240, 0.96);
+  --ticker-bg: #f1eee7;
+  --topbar-bg: #e7e3db;
+
+  --table-header: #efede6;
+  --table-hover: #faf6eb;
+
+  --success: #15805b;
+  --danger: #c43e3e;
+  --warning: #976c17;
+
+  --shadow-soft: 0 16px 48px rgba(55, 42, 20, 0.08);
+}
+
+/* =========================================
+   GENEL YAPI
+========================================= */
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
+}
+
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--bg-main);
+}
+
+#home,
+#markets,
+#contact {
+  scroll-margin-top: 10px;
+}
+
+/* =========================================
+   HEADER
+========================================= */
+
+.custom-navbar {
+  background: var(--navbar-bg);
+  border-bottom: 1px solid var(--border-color);
+  padding-top: 17px;
+  padding-bottom: 17px;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.navbar-brand {
+  color: var(--gold) !important;
+  font-size: 21px;
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+}
+
+.custom-navbar .nav-link {
+  position: relative;
+  color: var(--text-soft) !important;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 10px 15px !important;
+  transition: color 0.2s ease;
+}
+
+.custom-navbar .nav-link:hover {
+  color: var(--gold) !important;
+}
+
+@media (min-width: 992px) {
+  .custom-navbar .nav-link::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    left: 15px;
+    right: 15px;
+    height: 1px;
+    background: var(--gold);
+    transform: scaleX(0);
+    transition: transform 0.25s ease;
+  }
+
+  .custom-navbar .nav-link:hover::after {
+    transform: scaleX(1);
+  }
+}
+
+/* Hamburger menu */
+
+.navbar-toggler {
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  background: var(--gold-soft);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  color: var(--gold);
+}
+
+.navbar-toggler-icon,
+[data-theme='light'] .navbar-toggler-icon {
+  width: 22px;
+  height: 22px;
+  filter: none;
+
+  background-image:
+    linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor);
+
+  background-size:
+    22px 2px,
+    22px 2px,
+    22px 2px;
+
+  background-position:
+    center 4px,
+    center 10px,
+    center 16px;
+
+  background-repeat: no-repeat;
+}
+
+.theme-toggle-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.theme-toggle-btn:hover {
+  background: var(--gold);
+  color: var(--bg-main);
+  transform: none;
+}
+
+/* =========================================
+   BUTONLAR
+========================================= */
+
+.btn-gold,
+.footer-map-btn,
+.admin-save-btn,
+.admin-login-box button {
+  background: linear-gradient(
+    135deg,
+    #ead2a0,
+    #c6a166
+  );
+  border: 1px solid transparent;
+  color: #201b13;
+  font-weight: 700;
+  border-radius: 12px;
+  padding: 13px 23px;
+  transition: 0.2s ease;
+}
+
+.btn-gold:hover,
+.footer-map-btn:hover,
+.admin-save-btn:hover:not(:disabled),
+.admin-login-box button:hover:not(:disabled) {
+  background: linear-gradient(
+    135deg,
+    #f0ddb7,
+    #d4b17b
+  );
+  color: #201b13;
+}
+
+.btn-outline-light-custom,
+.footer-btn,
+.admin-home-btn,
+.admin-logout-btn,
+.admin-reset-btn {
+  background: transparent;
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px 20px;
+  transition: 0.2s ease;
+}
+
+.btn-outline-light-custom:hover,
+.footer-btn:hover,
+.admin-home-btn:hover,
+.admin-logout-btn:hover,
+.admin-reset-btn:hover {
+  background: var(--gold-soft);
+  color: var(--gold);
+  border-color: var(--border-strong);
+}
+
+/* =========================================
+   HERO
+========================================= */
+
+.hero-section {
+  position: relative;
+
+  background:
+    radial-gradient(
+      ellipse at 8% 15%,
+      var(--gold-soft),
+      transparent 48%
+    ),
+    var(--bg-main);
+
+  padding: 75px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.min-vh-75 {
+  min-height: 560px;
+}
+
+.hero-badge {
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid var(--border-color);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  padding: 9px 14px;
+  border-radius: 8px;
+}
+
+.hero-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(34px, 4vw, 57px);
+  font-weight: 500;
+  letter-spacing: -1.8px;
+  line-height: 1.12;
+  color: var(--text-main);
+}
+
+.hero-text {
+  font-size: 16px;
+  line-height: 1.85;
+  color: var(--text-soft);
+  max-width: 460px;
+}
+
+.hero-panel {
+  background: var(--card-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--premium-radius);
+  box-shadow: var(--shadow-soft);
+}
+
+.hero-panel > .d-flex {
+  min-height: 70px;
+  padding: 18px 22px !important;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.hero-panel > .d-flex > .fw-semibold {
+  font-size: 16px;
+  font-weight: 650 !important;
+}
+
+/* =========================================
+   CANLI FIYAT TABLOSU
+========================================= */
+
+.custom-table-scroll {
+  max-height: calc(
+    var(--table-head-height) +
+    5 * var(--table-row-height)
+  );
+
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dark) transparent;
+}
+
+.custom-table-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-table-scroll::-webkit-scrollbar-thumb {
+  background: var(--gold-dark);
+  border-radius: 20px;
+}
+
+.custom-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-market-table {
+  width: 100%;
+  margin-bottom: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+
+  --bs-table-color: var(--text-main);
+  --bs-table-bg: transparent;
+  --bs-table-border-color: var(--border-color);
+}
+
+.custom-market-table thead th,
+[data-theme='light'] .custom-market-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+
+  height: var(--table-head-height);
+  background: var(--table-header);
+  color: var(--text-soft);
+
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.custom-market-table tbody td {
+  height: var(--table-row-height);
+  vertical-align: middle;
+
+  padding: 12px 18px;
+  background: transparent;
+  color: var(--text-main);
+
+  border-bottom: 1px solid var(--border-color);
+  font-size: 15px;
+  white-space: nowrap;
+  box-shadow: none;
+
+  transition: background 0.2s ease;
+}
+
+.custom-market-table tbody td:first-child {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.custom-market-table thead th:not(:first-child),
+.custom-market-table tbody td:not(:first-child) {
+  text-align: right;
+}
+
+.custom-market-table tbody td:nth-child(2) {
+  font-weight: 500;
+}
+
+.custom-market-table tbody td:nth-child(3) {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.custom-market-table tbody tr:hover td,
+[data-theme='light']
+.custom-market-table tbody tr:hover td {
+  background: var(--table-hover);
+}
+
+.custom-market-table tbody td .market-badge {
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.custom-table-wrapper {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--premium-radius);
+}
+
+/* =========================================
+   CANLI BAGLANTI DURUMU
+========================================= */
+
+.live-status {
+  gap: 9px;
+  align-items: center;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.live-text {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.live-time {
+  font-size: 10px;
+  color: var(--text-soft);
+  margin-top: 5px;
+}
+
+.live-status.live .live-text {
+  color: var(--success);
+}
+
+.live-status.weekend .live-text {
+  color: var(--warning);
+}
+
+.live-status.offline .live-text {
+  color: var(--danger);
+}
+
+/* =========================================
+   TICKER BAR
+========================================= */
+
+.ticker-section {
+  background: var(--ticker-bg);
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.ticker-track {
+  padding: 15px 0;
+  gap: 0;
+}
+
+.ticker-item {
+  gap: 12px;
+  padding: 0 25px;
+  border-right: 1px solid var(--border-color);
+}
+
+.ticker-dot {
+  width: 5px;
+  height: 5px;
+  background: var(--gold);
+}
+
+.ticker-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.ticker-price {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================
+   PIYASA KARTLARI
+========================================= */
+
+.market-section,
+.services-section {
+  background: var(--bg-soft);
+  padding-top: 72px !important;
+  padding-bottom: 72px !important;
+}
+
+.section-head h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  color: var(--text-main);
+  font-weight: 500;
+  font-size: 35px;
+  letter-spacing: -0.7px;
+}
+
+.section-head p {
+  font-size: 14px;
+  color: var(--text-soft);
+}
+
+.market-card,
+.service-card,
+.product-card,
+.chart-card,
+.chart-info-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: none;
+  transition: 0.25s ease;
+}
+
+.market-card:hover,
+.service-card:hover,
+.product-card:hover,
+.chart-card:hover,
+.chart-info-card:hover {
+  background: var(--card-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-3px);
+}
+
+.market-card h5 {
+  color: var(--text-main);
+  font-size: 16px;
+  font-weight: 650;
+  margin-bottom: 19px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.market-card p {
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.market-card strong {
+  color: var(--gold);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-badge {
+  border-radius: 7px;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+/* =========================================
+   FOOTER
+========================================= */
+
+.footer-section {
+  background: var(--bg-soft-2);
+  border-top: 1px solid var(--border-color);
+  padding: 65px 0 25px;
+}
+
+.footer-title,
+.footer-logo {
+  color: var(--gold);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.footer-subtitle {
+  color: var(--text-main);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.3px;
+}
+
+.footer-section .footer-text,
+.footer-list li,
+.footer-list a {
+  color: var(--text-soft);
+  line-height: 1.9;
+  font-size: 14px;
+}
+
+.footer-list a:hover {
+  color: var(--gold);
+}
+
+.footer-note {
+  background: var(--gold-soft);
+  border: 1px solid var(--border-color);
+  padding: 16px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.footer-bottom {
+  border-top: 1px solid var(--border-color);
+  font-size: 12px;
+  padding-top: 24px;
+  margin-top: 45px;
+  color: var(--text-soft);
+}
+
+/* =========================================
+   ADMIN GIRIS EKRANI
+========================================= */
+
+.admin-login-page {
+  min-height: 100dvh;
+  background:
+    radial-gradient(
+      ellipse at top,
+      var(--gold-soft),
+      transparent 50%
+    ),
+    var(--bg-main);
+}
+
+.admin-login-box {
+  max-width: 440px;
+  padding: 38px;
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-soft);
+}
+
+.admin-login-box h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  color: var(--gold);
+  font-weight: 500;
+  font-size: 30px;
+}
+
+.admin-login-box input,
+.admin-card input {
+  background: var(--surface-inner);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  color: var(--text-main);
+  padding: 14px 16px;
+  font-size: 16px;
+}
+
+.admin-login-box input:focus,
+.admin-card input:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-soft);
+}
+
+.admin-login-box input::placeholder {
+  color: var(--text-soft);
+}
+
+/* =========================================
+   ADMIN PANELI
+========================================= */
+
+.admin-panel {
+  max-width: 1380px;
+  margin: 35px auto;
+  padding: 25px;
+  border: none;
+  background: transparent;
+}
+
+.admin-panel h3 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 30px;
+  font-weight: 500;
+}
+
+.admin-panel-top {
+  margin-bottom: 30px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.admin-market-summary,
+.admin-store-selector,
+.admin-pricing-info,
+.admin-log-panel {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 22px;
+  margin-bottom: 22px;
+}
+
+.admin-store-selector select {
+  background: var(--surface-inner);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.admin-summary-item {
+  background: var(--surface-inner);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.admin-grid {
+  gap: 20px;
+}
+
+.admin-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 22px;
+}
+
+.admin-card-dirty {
+  border-color: var(--gold);
+}
+
+.admin-card h4 {
+  color: var(--text-main);
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.admin-dirty-badge {
+  color: var(--warning);
+  background: var(--gold-soft);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.admin-price-box {
+  background: var(--surface-inner);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.admin-price-highlight {
+  background: var(--gold-soft);
+  border: 1px solid var(--border-strong);
+}
+
+.admin-price-value strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.admin-price-highlight strong {
+  color: var(--gold);
+}
+
+.admin-step-btn {
+  background: var(--surface-inner);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  color: var(--text-main);
+}
+
+.admin-step-btn:hover:not(:disabled) {
+  background: var(--gold);
+  color: #201b13;
+}
+
+.admin-step-btn:disabled,
+.admin-save-btn:disabled,
+.admin-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-detail-row {
+  border-color: var(--border-color);
+  font-size: 13px;
+}
+
+.admin-log-item {
+  background: var(--surface-inner);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.admin-message.success {
+  color: var(--success);
+}
+
+.admin-message.error {
+  color: var(--danger);
+}
+
+.admin-message.warning {
+  color: var(--warning);
+}
+
+/* =========================================
+   PWA VE YUKLENIYOR EKRANI
+========================================= */
+
+.splash-screen,
+.app-loading-screen {
+  background:
+    radial-gradient(
+      ellipse at center,
+      var(--gold-soft),
+      transparent 55%
+    ),
+    var(--bg-main);
+}
+
+.splash-logo {
+  font-family: Georgia, "Times New Roman", serif;
+  color: var(--gold);
+  font-size: 48px;
+  letter-spacing: 8px;
+  font-weight: 500;
+}
+
+.splash-subtitle {
+  font-size: 16px;
+  letter-spacing: 5px;
+}
+
+.app-loading-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-soft);
+  border-radius: 20px;
+}
+
+.app-loading-spinner {
+  border-color: var(--gold-soft);
+  border-top-color: var(--gold);
+}
+
+.install-guide {
+  background: var(--card-bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-soft);
+}
+
+/* =========================================
+   TABLET
+========================================= */
+
+@media (min-width: 768px) and (max-width: 991.98px) {
+
+  .custom-table-scroll {
+    max-height: calc(
+      var(--table-head-height) +
+      8 * var(--table-row-height)
+    );
+  }
+}
+
+@media (max-width: 991.98px) {
+
+  .hero-section {
+    padding: 30px 0 45px;
+  }
+
+  .min-vh-75 {
+    min-height: auto;
+  }
+
+  /* Tablet ve mobilde fiyat tablosu once */
+  .hero-section > .container > .row > .col-lg-7 {
+    order: -1;
+    margin-top: 0 !important;
+    margin-bottom: 35px;
+  }
+
+  .hero-title {
+    font-size: 38px;
+  }
+
+  .navbar-collapse {
+    margin-top: 14px;
+    padding-top: 15px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .navbar-collapse .theme-toggle-btn {
+    margin-top: 10px;
+  }
+}
+
+/* =========================================
+   MOBIL VE IPHONE
+========================================= */
+
+@media (max-width: 767px) {
+
+  :root {
+    --table-row-height: 54px;
+    --table-head-height: 43px;
+  }
+
+  .custom-navbar {
+    padding-top: calc(
+      12px + env(safe-area-inset-top, 0px)
+    );
+
+    padding-bottom: 12px;
+  }
+
+  .navbar-brand {
+    font-size: 19px;
+  }
+
+  .hero-section {
+    padding: 20px 0 35px;
+  }
+
+  .hero-title {
+    font-size: 32px;
+    letter-spacing: -0.8px;
+  }
+
+  .hero-text {
+    font-size: 14px;
+  }
+
+  .hero-panel {
+    border-radius: 15px;
+  }
+
+  .hero-panel > .d-flex {
+    min-height: 62px;
+    padding: 15px !important;
+  }
+
+  .hero-panel > .d-flex > .fw-semibold {
+    font-size: 14px;
+  }
+
+  .custom-market-table thead th {
+    padding: 10px;
+    font-size: 10px;
+    letter-spacing: 0.2px;
+  }
+
+  .custom-market-table tbody td {
+    padding: 10px;
+    font-size: 13px;
+  }
+
+  .custom-market-table tbody td:first-child {
+    font-size: 12px;
+  }
+
+  .custom-market-table tbody td .market-badge {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+
+  .market-section,
+  .services-section {
+    padding-top: 40px !important;
+    padding-bottom: 40px !important;
+  }
+
+  .section-head h2 {
+    font-size: 28px;
+  }
+
+  .market-card {
+    padding: 18px;
+    border-radius: 13px;
+  }
+
+  .ticker-item {
+    padding: 0 18px;
+  }
+
+  .admin-panel {
+    padding: 12px;
+    margin: 20px auto;
+  }
+
+  .admin-card,
+  .admin-market-summary,
+  .admin-store-selector,
+  .admin-pricing-info,
+  .admin-log-panel {
+    padding: 16px;
+  }
+
+  .admin-login-box {
+    padding: 28px;
+  }
+
+  .admin-step-btn {
+    min-height: 44px;
+  }
+
+  .footer-section {
+    padding: 40px 0 25px;
+    padding-bottom: calc(
+      25px + env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+
+@media (max-width: 380px) {
+
+  .custom-market-table thead th,
+  .custom-market-table tbody td {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+
+  .navbar-brand {
+    font-size: 17px;
+  }
+}
+
+/* Hareket azaltma tercihi */
+
+@media (prefers-reduced-motion: reduce) {
+
+  html {
+    scroll-behavior: auto;
+  }
+
+  .ticker-track {
+    animation: none;
+  }
+
+  .ticker-wrapper {
+    overflow-x: auto;
+  }
+
+  .live-dot {
+    animation: none !important;
+  }
+
+  .market-card:hover,
+  .service-card:hover {
+    transform: none;
+  }
+}
