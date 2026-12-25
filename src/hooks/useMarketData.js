@@ -755,12 +755,7 @@ function useMarketData(adminSettings = {}) {
     statusType = 'offline'
 
     error =
-      'Sistem Kapalı, Canlı fiyat değildir. ' +
-      'Son güncelleme: ' +
-      formatUpdateTime(
-        marketSnapshot.referenceTime,
-        true
-      )
+      'Sistem Kapalı, Canlı fiyat değildir. ' 
   }
 
   // ========================================
