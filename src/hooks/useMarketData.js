@@ -39,6 +39,10 @@ const CHECK_INTERVAL = 1000
 const DISCONNECT_DELAY = 500
 const MAX_WEEKEND_AGE = 72 * 60 * 60 * 1000
 
+// ==========================================
+// DOGRUDAN VERI BAGLANTISI
+// ==========================================
+
 const directSubscribers = new Set()
 
 let directConnectionStarted = false
@@ -79,7 +83,7 @@ function startDirectConnection() {
 
   try {
     connectHaremSocket({
-      onStatus: (status) => {
+      onStatus: status => {
         if (generation !== directGeneration) return
 
         const disconnected = [
@@ -107,7 +111,7 @@ function startDirectConnection() {
         })
       },
 
-      onPrices: (prices) => {
+      onPrices: prices => {
         if (
           generation !== directGeneration ||
           !prices
@@ -125,12 +129,11 @@ function startDirectConnection() {
               ? Date.now()
               : null,
 
-          refreshKey:
-            directState.refreshKey + 1,
+          refreshKey: directState.refreshKey + 1,
         })
       },
 
-      onError: (error) => {
+      onError: error => {
         if (generation !== directGeneration) return
 
         updateDirectState({
@@ -189,6 +192,10 @@ function getDirectSnapshot() {
   return directState
 }
 
+// ==========================================
+// FIYAT KAYNAGI KONTROLU
+// ==========================================
+
 const invalidSourceState = {
   prices: {},
   status: 'error',
@@ -226,9 +233,7 @@ const getMarketSnapshot =
 function isFreshProduct(code, product, now) {
   if (!product) return false
 
-  const sourceTimestamp =
-    product.sourceTimestamp
-
+  const sourceTimestamp = product.sourceTimestamp
   const maxAge = getMaxAge(code)
 
   if (
@@ -367,7 +372,10 @@ const CHANGE_SOURCES = {
   hurda22: 'ALTIN',
 }
 
-function formatUpdateTime(timestamp, includeDate = false) {
+function formatUpdateTime(
+  timestamp,
+  includeDate = false
+) {
   if (!Number.isFinite(timestamp)) return '-'
 
   const date = new Date(timestamp)
@@ -401,6 +409,8 @@ function useMarketData(adminSettings = {}) {
         ? true
         : navigator.onLine
     )
+
+  // Zaman ve internet baglantisi takibi.
 
   useEffect(() => {
     const updateTime = () => setNow(Date.now())
@@ -465,7 +475,7 @@ function useMarketData(adminSettings = {}) {
   const isWeekend = isHaremWeekend(now)
 
   // ========================================
-  // GUNCEL REFERANS FIYATLARI
+  // CANLI FIYATLAR
   // ========================================
 
   const freshPrices = useMemo(() => {
@@ -518,7 +528,7 @@ function useMarketData(adminSettings = {}) {
   ])
 
   // ========================================
-  // MAGAZAYA OZEL FIYATLAR
+  // MAGAZAYA OZEL CANLI FIYATLAR
   // ========================================
 
   const calculatedMarketData = useMemo(
@@ -545,24 +555,79 @@ function useMarketData(adminSettings = {}) {
     [hideAllPrices, freshPrices]
   )
 
-  const marketData = useMemo(() => {
-    const products = hideAllPrices
-      ? calculateMarketPrices({}, adminSettings)
-      : calculatedMarketData
+  // ========================================
+  // SON KAYITLI FIYAT GOSTERIMI
+  // ========================================
 
-    return products.map(product => {
+  const referencePrices =
+    marketSnapshot.referencePrices || {}
+
+  const referenceMarketData = useMemo(() => {
+    if (
+      !USE_CENTRAL ||
+      !internetOnline ||
+      !hideAllPrices ||
+      !Number.isFinite(marketSnapshot.referenceTime)
+    ) {
+      return null
+    }
+
+    const products = calculateMarketPrices(
+      referencePrices,
+      adminSettings
+    )
+
+    return products.length > 0 &&
+      products.every(product => product.isReady)
+        ? products
+        : null
+
+  }, [
+    internetOnline,
+    hideAllPrices,
+    referencePrices,
+    marketSnapshot.referenceTime,
+    adminSettings,
+  ])
+
+  const isStoredReference =
+    referenceMarketData !== null
+
+  // ========================================
+  // EKRANDA GOSTERILECEK FIYATLAR
+  // ========================================
+
+  const marketData = useMemo(() => {
+    const displayProducts = isStoredReference
+      ? referenceMarketData
+      : hideAllPrices
+        ? calculateMarketPrices({}, adminSettings)
+        : calculatedMarketData
+
+    const displayPrices = isStoredReference
+      ? referencePrices
+      : visiblePrices
+
+    return displayProducts.map(product => {
       const source =
-        visiblePrices[CHANGE_SOURCES[product.key]]
+        displayPrices[CHANGE_SOURCES[product.key]]
 
       const changeValue = getDailyChange(source)
 
       return {
         ...product,
+
         change: formatChange(changeValue),
+
         changeValue,
+
+        isStoredReference,
       }
     })
   }, [
+    isStoredReference,
+    referenceMarketData,
+    referencePrices,
     hideAllPrices,
     calculatedMarketData,
     adminSettings,
@@ -594,6 +659,7 @@ function useMarketData(adminSettings = {}) {
       rates: {
         TRY: usdTry.sell,
       },
+
       clientFetchedAt: usdTry.receivedAt,
     }
   }, [usdTry])
@@ -604,7 +670,7 @@ function useMarketData(adminSettings = {}) {
       : null
 
   // ========================================
-  // PIYASA VE ADMIN DURUMU
+  // PIYASA VE ADMIN GUVENLIK KONTROLLERI
   // ========================================
 
   const isLive =
@@ -625,6 +691,7 @@ function useMarketData(adminSettings = {}) {
 
   const loading =
     internetOnline &&
+    !isStoredReference &&
     marketSnapshot.status === 'connecting'
 
   let statusText = 'Canlı'
@@ -675,6 +742,31 @@ function useMarketData(adminSettings = {}) {
     statusType = 'weekend'
   }
 
+  // ========================================
+  // MERKEZI SISTEM KAPALIYKEN
+  // ========================================
+
+  if (isStoredReference) {
+    statusText =
+      marketSnapshot.statusText === 'Merkezi fiyat akışı kapalı'
+        ? 'Merkezi sistem kapalı'
+        : 'Canlı fiyat akışı yok'
+
+    statusType = 'offline'
+
+    error =
+      'Sistem Kapalı, Canlı fiyat değildir. ' +
+      'Son güncelleme: ' +
+      formatUpdateTime(
+        marketSnapshot.referenceTime,
+        true
+      )
+  }
+
+  // ========================================
+  // GUNCELLEME ANAHTARI
+  // ========================================
+
   const refreshKey = useMemo(() => {
     if (hideAllPrices) return 0
 
@@ -700,11 +792,18 @@ function useMarketData(adminSettings = {}) {
       : null
 
   const lastUpdateTime = formatUpdateTime(
-    isWeekendReference
-      ? oldestSourceTime
-      : marketSnapshot.lastUpdateTime,
-    isWeekendReference
+    isStoredReference
+      ? marketSnapshot.referenceTime
+      : isWeekendReference
+        ? oldestSourceTime
+        : marketSnapshot.lastUpdateTime,
+
+    isStoredReference || isWeekendReference
   )
+
+  // ========================================
+  // BILESENLERE AKTARILAN VERILER
+  // ========================================
 
   return {
     marketData,
@@ -722,6 +821,7 @@ function useMarketData(adminSettings = {}) {
     statusType,
 
     haremPrices: visiblePrices,
+
     connectionStatus,
 
     allProductsReady:
@@ -734,9 +834,12 @@ function useMarketData(adminSettings = {}) {
 
     isWeekend,
     isWeekendReference,
+    isStoredReference,
     canEditPrices,
 
-    referenceTime: oldestSourceTime,
+    referenceTime: isStoredReference
+      ? marketSnapshot.referenceTime
+      : oldestSourceTime,
 
     realtimeConnected: USE_CENTRAL
       ? marketSnapshot.realtimeConnected === true

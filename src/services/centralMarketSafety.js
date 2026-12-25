@@ -1,15 +1,7 @@
-
 export const MAX_PRICE_AGE = 30000
-
 export const MAX_USD_AGE = 120000
-
 export const MAX_HEARTBEAT_AGE = 15000
-
 export const FUTURE_TOLERANCE = 5000
-
-// ==========================================
-// URUN KODLARI
-// ==========================================
 
 export const CENTRAL_PRODUCT_CODES = {
   hasAltin: 'ALTIN',
@@ -50,10 +42,7 @@ export const REQUIRED_CODES = [
 // ==========================================
 
 export function parseTimestamp(value) {
-  if (
-    typeof value !== 'string' ||
-    !value
-  ) {
+  if (typeof value !== 'string' || !value) {
     return null
   }
 
@@ -88,22 +77,19 @@ export function isFresh(
 }
 
 export function formatSourceTime(timestamp) {
-  const parts = new Intl.DateTimeFormat(
-    'tr-TR',
-    {
-      timeZone: 'Europe/Istanbul',
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    }
-  ).formatToParts(new Date(timestamp))
+  const parts = new Intl.DateTimeFormat('tr-TR', {
+    timeZone: 'Europe/Istanbul',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(timestamp))
 
   const values = Object.fromEntries(
-    parts.map((part) => [
+    parts.map(part => [
       part.type,
       part.value,
     ])
@@ -120,15 +106,11 @@ export function formatSourceTime(timestamp) {
 // ==========================================
 
 export function normalizePrice(row) {
-  if (
-    !row ||
-    !ALLOWED_CODES.has(row.code)
-  ) {
+  if (!row || !ALLOWED_CODES.has(row.code)) {
     return null
   }
 
   const buy = Number(row.buy)
-
   const sell = Number(row.sell)
 
   const sourceTimestamp =
@@ -161,15 +143,15 @@ export function normalizePrice(row) {
       ? row.raw_data
       : {}
 
+  const sourceTime =
+    formatSourceTime(sourceTimestamp)
+
   return {
     code: row.code,
     buy,
     sell,
     sourceTimestamp,
-
-    sourceTime:
-      formatSourceTime(sourceTimestamp),
-
+    sourceTime,
     receivedAt,
     updatedAt,
 
@@ -178,9 +160,7 @@ export function normalizePrice(row) {
       code: row.code,
       alis: buy,
       satis: sell,
-
-      tarih:
-        formatSourceTime(sourceTimestamp),
+      tarih: sourceTime,
     },
   }
 }
@@ -212,10 +192,7 @@ export function comparePriceVersion(
   return 0
 }
 
-export function mergePriceIntoCache(
-  cache,
-  row
-) {
+export function mergePriceIntoCache(cache, row) {
   const normalized = normalizePrice(row)
 
   if (!normalized) {
@@ -226,15 +203,13 @@ export function mergePriceIntoCache(
     return false
   }
 
-  const previous =
-    cache.get(normalized.code)
+  const previous = cache.get(normalized.code)
 
   if (previous) {
-    const comparison =
-      comparePriceVersion(
-        normalized,
-        previous
-      )
+    const comparison = comparePriceVersion(
+      normalized,
+      previous
+    )
 
     if (comparison < 0) {
       return false
@@ -251,10 +226,7 @@ export function mergePriceIntoCache(
     }
   }
 
-  cache.set(
-    normalized.code,
-    normalized
-  )
+  cache.set(normalized.code, normalized)
 
   return true
 }
@@ -267,10 +239,7 @@ export function mergeFeedStatus(
   previous,
   incoming
 ) {
-  if (
-    !incoming ||
-    Number(incoming.id) !== 1
-  ) {
+  if (!incoming || Number(incoming.id) !== 1) {
     return previous
   }
 
@@ -295,7 +264,7 @@ export function mergeFeedStatus(
 }
 
 // ==========================================
-// GUNCEL FIYATLAR
+// CANLI FIYATLAR
 // ==========================================
 
 export function getFreshPrices(
@@ -308,27 +277,67 @@ export function getFreshPrices(
     const maxAge = getMaxAge(code)
 
     if (
-      isFresh(
-        price.sourceTimestamp,
-        maxAge,
-        now
-      ) &&
-      isFresh(
-        price.receivedAt,
-        maxAge,
-        now
-      ) &&
-      isFresh(
-        price.updatedAt,
-        maxAge,
-        now
-      )
+      isFresh(price.sourceTimestamp, maxAge, now) &&
+      isFresh(price.receivedAt, maxAge, now) &&
+      isFresh(price.updatedAt, maxAge, now)
     ) {
       result[code] = price
     }
   }
 
   return result
+}
+
+// ==========================================
+// SON KAYITLI REFERANS FIYATLAR
+// ==========================================
+
+export function getReferencePrices(
+  cache,
+  now = Date.now()
+) {
+  const result = {}
+
+  for (const [code, price] of cache) {
+    if (!ALLOWED_CODES.has(code) || !price) {
+      continue
+    }
+
+    if (
+      !Number.isFinite(price.buy) ||
+      !Number.isFinite(price.sell) ||
+      price.buy <= 0 ||
+      price.sell < price.buy ||
+      price.buy >= 1000000000 ||
+      price.sell >= 1000000000
+    ) {
+      continue
+    }
+
+    const validTimes = [
+      price.sourceTimestamp,
+      price.receivedAt,
+      price.updatedAt,
+    ].every(time =>
+      Number.isFinite(time) &&
+      time > 0 &&
+      time <= now + FUTURE_TOLERANCE
+    )
+
+    if (!validTimes) {
+      continue
+    }
+
+    result[code] = price
+  }
+
+  // Eksik fiyat listesi referans olarak kullanilmaz.
+
+  return REQUIRED_CODES.every(
+    code => Boolean(result[code])
+  )
+    ? result
+    : {}
 }
 
 // ==========================================
@@ -350,49 +359,40 @@ export function evaluateCentralState({
 
   const missingCodes =
     REQUIRED_CODES.filter(
-      (code) => !freshPrices[code]
+      code => !freshPrices[code]
     )
 
   const heartbeat =
-    parseTimestamp(
-      feedStatus?.heartbeat_at
-    )
+    parseTimestamp(feedStatus?.heartbeat_at)
 
   const lastPublish =
-    parseTimestamp(
-      feedStatus?.last_publish_at
-    )
+    parseTimestamp(feedStatus?.last_publish_at)
 
   const lastData =
-    parseTimestamp(
-      feedStatus?.last_data_at
-    )
+    parseTimestamp(feedStatus?.last_data_at)
 
-  const heartbeatFresh =
-    isFresh(
-      heartbeat,
-      MAX_HEARTBEAT_AGE,
-      now
-    )
+  const heartbeatFresh = isFresh(
+    heartbeat,
+    MAX_HEARTBEAT_AGE,
+    now
+  )
 
   const serverConnected =
     heartbeatFresh &&
     feedStatus?.connected === true &&
     feedStatus?.status === 'connected'
 
-  const publicationFresh =
-    isFresh(
-      lastPublish,
-      MAX_PRICE_AGE,
-      now
-    )
+  const publicationFresh = isFresh(
+    lastPublish,
+    MAX_PRICE_AGE,
+    now
+  )
 
-  const dataFresh =
-    isFresh(
-      lastData,
-      MAX_PRICE_AGE,
-      now
-    )
+  const dataFresh = isFresh(
+    lastData,
+    MAX_PRICE_AGE,
+    now
+  )
 
   const allProductsReady =
     missingCodes.length === 0
@@ -407,8 +407,28 @@ export function evaluateCentralState({
     dataFresh &&
     allProductsReady
 
-  let status = 'live'
+  // Son kayitlar canli veriden ayri tutulur.
 
+  const referencePrices =
+    running &&
+    initialized &&
+    realtimeConnected &&
+    databaseHealthy
+      ? getReferencePrices(priceCache, now)
+      : {}
+
+  const referenceTime =
+    REQUIRED_CODES.every(
+      code => referencePrices[code]
+    )
+      ? Math.min(
+          ...REQUIRED_CODES.map(
+            code => referencePrices[code].sourceTimestamp
+          )
+        )
+      : null
+
+  let status = 'live'
   let statusText = 'Canlı'
 
   if (!running) {
@@ -435,10 +455,7 @@ export function evaluateCentralState({
     status = 'offline'
     statusText = 'Merkezi fiyat akışı kapalı'
 
-  } else if (
-    !publicationFresh ||
-    !dataFresh
-  ) {
+  } else if (!publicationFresh || !dataFresh) {
     status = 'stale'
     statusText = 'Güncel veri bekleniyor'
 
@@ -449,6 +466,9 @@ export function evaluateCentralState({
 
   return {
     prices: isLive ? freshPrices : {},
+
+    referencePrices,
+    referenceTime,
 
     status,
     statusText,
@@ -471,7 +491,6 @@ export function evaluateCentralState({
     lastPublishTime: lastPublish,
 
     error: lastError,
-
     source: 'Harem Altın',
   }
 }
