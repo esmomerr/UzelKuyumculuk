@@ -1,98 +1,65 @@
-
 import 'dotenv/config'
-
 import { io } from 'socket.io-client'
-
 import { createClient } from '@supabase/supabase-js'
 
 // ==========================================
 // ORTAM DEGISKENLERI
 // ==========================================
 
-const SUPABASE_URL =
-  process.env.SUPABASE_URL
+const SUPABASE_URL = process.env.SUPABASE_URL
 
 const SUPABASE_SERVICE_ROLE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY
 
-const HAREM_SOCKET_URL =
-  process.env.HAREM_SOCKET_URL ||
-  'https://hrmsocketonly.haremaltin.com'
+const DATSHOP_SOCKET_URL =
+  process.env.DATSHOP_SOCKET_URL
 
-const PUBLISH_INTERVAL_MS =
-  Number(process.env.PUBLISH_INTERVAL_MS || 2000)
+const DATSHOP_SOCKET_KEY =
+  process.env.DATSHOP_SOCKET_KEY
 
-const HEARTBEAT_INTERVAL_MS =
-  Number(process.env.HEARTBEAT_INTERVAL_MS || 5000)
+const DATSHOP_SOCKET_EVENT =
+  process.env.DATSHOP_SOCKET_EVENT || 'price_changed'
 
-const MAX_SOURCE_AGE_MS =
-  Number(process.env.MAX_SOURCE_AGE_MS || 30000)
-
-const MAX_USD_SOURCE_AGE_MS =
-  Number(process.env.MAX_USD_SOURCE_AGE_MS || 120000)
-
-const DRY_RUN =
-  process.env.DRY_RUN !== 'false'
+const DRY_RUN = process.env.DRY_RUN !== 'false'
 
 const DISTRIBUTION_AUTHORIZED =
-  process.env.HAREM_DISTRIBUTION_AUTHORIZED === 'true'
+  process.env.DATSHOP_DISTRIBUTION_AUTHORIZED === 'true'
+
+const PUBLISH_INTERVAL = 1000
+const HEARTBEAT_INTERVAL = 1000
+
+const MAX_SOURCE_AGE = 30000
+const MAX_USD_SOURCE_AGE = 120000
+const MAX_FUTURE_TOLERANCE = 5000
+
+const EXPECTED_SOURCE = 'galaxy2'
 
 // ==========================================
-// ORTAM KONTROLLERI
+// OTOMATIK BAGLANTI AYARLARI
 // ==========================================
 
-function validateEnvironment() {
-  if (
-    !SUPABASE_URL ||
-    !SUPABASE_SERVICE_ROLE_KEY
-  ) {
-    throw new Error(
-      'Supabase ortam degiskenleri eksik.'
-    )
-  }
+const RECONNECT_INTERVAL = 60000
+const STALE_STREAM_TIMEOUT = 120000
+const WATCHDOG_INTERVAL = 5000
 
-  const intervals = [
-    PUBLISH_INTERVAL_MS,
-    HEARTBEAT_INTERVAL_MS,
-    MAX_SOURCE_AGE_MS,
-    MAX_USD_SOURCE_AGE_MS,
-  ]
+// ==========================================
+// ORTAM KONTROLU
+// ==========================================
 
-  if (
-    intervals.some(
-      (value) =>
-        !Number.isFinite(value) ||
-        value < 1000
-    )
-  ) {
-    throw new Error(
-      'Zaman ayarlari gecersiz.'
-    )
-  }
-
-  if (
-    MAX_SOURCE_AGE_MS > 30000 ||
-    MAX_USD_SOURCE_AGE_MS > 120000
-  ) {
-    throw new Error(
-      'Guncellik sureleri SQL sinirlarini asiyor.'
-    )
-  }
-
-  if (
-    !DRY_RUN &&
-    !DISTRIBUTION_AUTHORIZED
-  ) {
-    throw new Error(
-      'Harem veri dagitim izni dogrulanmadi.'
-    )
-  }
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  throw new Error('Supabase bilgileri eksik.')
 }
 
-validateEnvironment()
+if (!DATSHOP_SOCKET_URL || !DATSHOP_SOCKET_KEY) {
+  throw new Error('DatShop bilgileri eksik.')
+}
+
+if (!DRY_RUN && !DISTRIBUTION_AUTHORIZED) {
+  throw new Error('Veri dagitim izni dogrulanmadi.')
+}
 
 // ==========================================
-// SUPABASE BAGLANTISI
+// SUPABASE
 // ==========================================
 
 const supabase = createClient(
@@ -104,17 +71,12 @@ const supabase = createClient(
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
-
     global: {
       fetch: (url, options = {}) => {
-        const timeout =
-          AbortSignal.timeout(10000)
+        const timeout = AbortSignal.timeout(10000)
 
         const signal = options.signal
-          ? AbortSignal.any([
-              options.signal,
-              timeout,
-            ])
+          ? AbortSignal.any([options.signal, timeout])
           : timeout
 
         return fetch(url, {
@@ -130,22 +92,6 @@ const supabase = createClient(
 // URUN KODLARI
 // ==========================================
 
-const ALLOWED_CODES = new Set([
-  'ALTIN',
-  'KULCEALTIN',
-  'AYAR22',
-  'CEYREK_YENI',
-  'CEYREK_ESKI',
-  'YARIM_YENI',
-  'YARIM_ESKI',
-  'TEK_YENI',
-  'TEK_ESKI',
-  'ATA_YENI',
-  'ATA_ESKI',
-  'ONS',
-  'USDTRY',
-])
-
 const REQUIRED_CODES = [
   'ALTIN',
   'KULCEALTIN',
@@ -160,66 +106,46 @@ const REQUIRED_CODES = [
   'ATA_ESKI',
 ]
 
+const ALLOWED_CODES = new Set([
+  ...REQUIRED_CODES,
+  'ONS',
+  'USDTRY',
+])
+
 // ==========================================
 // SUNUCU DURUMU
 // ==========================================
 
 const latestPrices = new Map()
-
 const publishedPrices = new Map()
 
 let socket = null
-
-let publishTimer = null
-
-let heartbeatTimer = null
+let timer = null
+let activeTask = null
 
 let reconnectTimer = null
+let watchdogTimer = null
+let lastCompletePricesAt = null
 
 let connected = false
-
 let shuttingDown = false
+let databaseHealthy = true
 
-let publishInProgress = false
-
-let heartbeatInProgress = false
-
-let activePublishTask = null
-
-let activeHeartbeatTask = null
-
-let connectionStatus = 'offline'
+let connectionStatus = 'connecting'
+let previousStatus = null
+let connectionVersion = 0
 
 let lastReceivedAt = null
-
 let lastPublishAt = null
-
-let lastDryRunAt = null
+let lastHeartbeatAt = 0
 
 let acceptedCount = 0
-
 let rejectedCount = 0
-
 let publishedCount = 0
-
-let databaseErrorCount = 0
-
-let supabaseHealthy = true
 
 // ==========================================
 // YARDIMCI FONKSIYONLAR
 // ==========================================
-
-function formatTime(timestamp) {
-  if (!timestamp) {
-    return '-'
-  }
-
-  return new Date(timestamp)
-    .toLocaleTimeString('tr-TR', {
-      timeZone: 'Europe/Istanbul',
-    })
-}
 
 function toISO(timestamp) {
   return timestamp
@@ -229,67 +155,28 @@ function toISO(timestamp) {
 
 function getMaxAge(code) {
   return code === 'USDTRY'
-    ? MAX_USD_SOURCE_AGE_MS
-    : MAX_SOURCE_AGE_MS
+    ? MAX_USD_SOURCE_AGE
+    : MAX_SOURCE_AGE
 }
-
-// ==========================================
-// HAREM TARIH FORMATINI COZUMLE
-// ==========================================
 
 function parseSourceTime(value) {
   if (typeof value !== 'string') {
     return null
   }
 
-  const match = value.match(
-    /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2}):(\d{2})$/
-  )
+  const validFormat =
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 
-  if (!match) {
+  if (!validFormat.test(value)) {
     return null
   }
 
-  const [
-    ,
-    day,
-    month,
-    year,
-    hour,
-    minute,
-    second,
-  ] = match
+  const timestamp = Date.parse(value)
 
-  const timestamp = Date.parse(
-    `${year}-${month}-${day}` +
-    `T${hour}:${minute}:${second}+03:00`
-  )
-
-  if (!Number.isFinite(timestamp)) {
-    return null
-  }
-
-  const localDate = new Date(
-    timestamp + 3 * 60 * 60 * 1000
-  )
-
-  if (
-    localDate.getUTCFullYear() !== Number(year) ||
-    localDate.getUTCMonth() + 1 !== Number(month) ||
-    localDate.getUTCDate() !== Number(day) ||
-    localDate.getUTCHours() !== Number(hour) ||
-    localDate.getUTCMinutes() !== Number(minute) ||
-    localDate.getUTCSeconds() !== Number(second)
-  ) {
-    return null
-  }
-
-  return timestamp
+  return Number.isFinite(timestamp)
+    ? timestamp
+    : null
 }
-
-// ==========================================
-// FIYAT DOGRULAMA
-// ==========================================
 
 function isValidPrice(buy, sell) {
   return (
@@ -303,20 +190,8 @@ function isValidPrice(buy, sell) {
   )
 }
 
-// ==========================================
-// VERI GUNCELLIK KONTROLU
-// ==========================================
-
-function isFreshPrice(
-  price,
-  now = Date.now()
-) {
-  if (!price) {
-    return false
-  }
-
-  const maxAge =
-    getMaxAge(price.code)
+function isFreshPrice(price, now = Date.now()) {
+  if (!price) return false
 
   const sourceAge =
     now - price.sourceTimestamp
@@ -325,18 +200,14 @@ function isFreshPrice(
     now - price.receivedTimestamp
 
   return (
-    sourceAge >= -5000 &&
-    sourceAge <= maxAge &&
+    sourceAge >= -MAX_FUTURE_TOLERANCE &&
+    sourceAge <= getMaxAge(price.code) &&
     receivedAge >= 0 &&
-    receivedAge <= maxAge
+    receivedAge <= getMaxAge(price.code)
   )
 }
 
-// ==========================================
-// FIYAT IMZASI
-// ==========================================
-
-function createPriceSignature(price) {
+function createSignature(price) {
   return JSON.stringify([
     price.code,
     price.buy,
@@ -346,82 +217,101 @@ function createPriceSignature(price) {
   ])
 }
 
+function resetPrices() {
+  connectionVersion++
+
+  latestPrices.clear()
+  publishedPrices.clear()
+
+  lastReceivedAt = null
+  lastPublishAt = null
+}
+
 // ==========================================
-// HAREM VERISINI ISLE
+// DATSHOP FIYAT VERILERINI ISLE
 // ==========================================
 
 function handlePriceChanged(payload) {
   if (
     shuttingDown ||
     !connected ||
-    !payload?.data ||
-    typeof payload.data !== 'object'
+    !Array.isArray(payload)
   ) {
     return
   }
 
   const now = Date.now()
 
-  let hasValidUpdate = false
+  let receivedRequired = false
 
-  for (const [code, item] of Object.entries(
-    payload.data
-  )) {
+  for (const item of payload) {
+    if (!item || typeof item !== 'object') {
+      continue
+    }
+
+    const code = item.symbol
+
     if (!ALLOWED_CODES.has(code)) {
       continue
     }
 
-    if (!item || typeof item !== 'object') {
-      rejectedCount++
-
-      continue
-    }
-
-    const buy = Number(item.alis)
-
-    const sell = Number(item.satis)
-
-    const sourceTimestamp =
-      parseSourceTime(item.tarih)
-
+    // Yalnizca dogrulanan veri kaynagi.
     if (
-      !isValidPrice(buy, sell) ||
-      sourceTimestamp === null
+      item.source !== EXPECTED_SOURCE ||
+      item.fallback !== false ||
+      item.primary_source_symbol !== `G2_${code}`
     ) {
       rejectedCount++
-
       latestPrices.delete(code)
-
       continue
     }
 
-    const sourceAge =
-      now - sourceTimestamp
+    const sourceTimestamp =
+      parseSourceTime(item.timestamp) ??
+      parseSourceTime(item.timestamp_utc)
+
+    if (sourceTimestamp === null) {
+      rejectedCount++
+      continue
+    }
+
+    const previous = latestPrices.get(code)
+
+    if (
+      previous &&
+      sourceTimestamp < previous.sourceTimestamp
+    ) {
+      rejectedCount++
+      continue
+    }
+
+    const sourceAge = now - sourceTimestamp
 
     if (
       sourceAge > getMaxAge(code) ||
-      sourceAge < -5000
+      sourceAge < -MAX_FUTURE_TOLERANCE
     ) {
       rejectedCount++
-
       continue
     }
 
-    const previousPrice =
-      latestPrices.get(code)
+    const buy = Number(
+      Number(item.bid).toFixed(4)
+    )
 
-    if (
-      previousPrice &&
-      sourceTimestamp <
-        previousPrice.sourceTimestamp
-    ) {
+    const sell = Number(
+      Number(item.ask).toFixed(4)
+    )
+
+    if (!isValidPrice(buy, sell)) {
       rejectedCount++
-
+      latestPrices.delete(code)
       continue
     }
 
-    const closingPrice =
-      Number(item.kapanis)
+    const close = Number(
+      item.close ?? item.kapanis
+    )
 
     const price = {
       code,
@@ -429,789 +319,631 @@ function handlePriceChanged(payload) {
       sell,
 
       sourceTimestamp,
-
       receivedTimestamp: now,
 
-      source_time:
-        new Date(sourceTimestamp)
-          .toISOString(),
-
-      received_at:
-        new Date(now)
-          .toISOString(),
+      source_time: toISO(sourceTimestamp),
+      received_at: toISO(now),
 
       raw_data: {
         code,
-
         alis: buy,
-
         satis: sell,
 
-        tarih: item.tarih,
+        tarih:
+          item.timestamp ?? item.timestamp_utc,
 
         kapanis:
-          Number.isFinite(closingPrice) &&
-          closingPrice > 0
-            ? closingPrice
+          Number.isFinite(close) && close > 0
+            ? close
             : null,
+
+        provider: 'datshop',
+        source: item.source,
       },
     }
 
-    price.signature =
-      createPriceSignature(price)
+    price.signature = createSignature(price)
 
     latestPrices.set(code, price)
 
     acceptedCount++
+    lastReceivedAt = now
 
-    hasValidUpdate = true
+    if (REQUIRED_CODES.includes(code)) {
+      receivedRequired = true
+    }
   }
 
-  if (hasValidUpdate) {
-    lastReceivedAt = now
+  // Zorunlu urunlerin tamami guncelse
+  // veri akisi kontrol zamanini yenile.
+
+  if (
+    receivedRequired &&
+    hasRequiredProducts(getFreshPrices())
+  ) {
+    lastCompletePricesAt = now
   }
 }
 
 // ==========================================
-// GUNCEL FIYATLARI AL
+// GUNCEL FIYATLAR
 // ==========================================
 
 function getFreshPrices() {
-  if (!connected) {
-    return []
-  }
+  if (!connected) return []
 
-  const now = Date.now()
-
-  return Array.from(
-    latestPrices.values()
-  ).filter((price) =>
-    isFreshPrice(price, now)
+  return [...latestPrices.values()].filter(
+    (price) => isFreshPrice(price)
   )
 }
 
-// ==========================================
-// ZORUNLU URUN KONTROLU
-// ==========================================
-
-function getMissingCodes(prices) {
-  const readyCodes = new Set(
+function hasRequiredProducts(prices) {
+  const codes = new Set(
     prices.map((price) => price.code)
   )
 
-  return REQUIRED_CODES.filter(
-    (code) => !readyCodes.has(code)
+  return REQUIRED_CODES.every(
+    (code) => codes.has(code)
+  )
+}
+
+function markPublished(price, updatedAt) {
+  publishedPrices.set(price.code, {
+    ...price,
+    updatedAt,
+  })
+
+  lastPublishAt = Math.max(
+    lastPublishAt || 0,
+    updatedAt
   )
 }
 
 // ==========================================
-// DEGISEN FIYATLARI BELIRLE
+// SUPABASE FIYAT AKTARIMI
 // ==========================================
 
-function getChangedPrices(prices) {
-  return prices.filter((price) => {
-    const previousSignature =
-      publishedPrices.get(price.code)
+async function publishPrices() {
+  if (!connected || shuttingDown) {
+    return
+  }
 
-    return (
-      previousSignature !== price.signature
+  const freshPrices = getFreshPrices()
+
+  if (!hasRequiredProducts(freshPrices)) {
+    return
+  }
+
+  const changedPrices = freshPrices.filter(
+    (price) =>
+      publishedPrices.get(price.code)?.signature !==
+      price.signature
+  )
+
+  if (changedPrices.length === 0) {
+    return
+  }
+
+  if (DRY_RUN) {
+    changedPrices.forEach((price) => {
+      markPublished(price, Date.now())
+    })
+
+    console.log(
+      '[DRY RUN] Hazir urun:',
+      freshPrices.length,
+      '/ 13'
     )
-  })
-}
 
-// ==========================================
-// VERITABANI SATIRLARINI HAZIRLA
-// ==========================================
+    return
+  }
 
-function prepareDatabaseRows(prices) {
-  return prices.map((price) => ({
+  const version = connectionVersion
+
+  const rows = changedPrices.map((price) => ({
     code: price.code,
-
     buy: price.buy,
-
     sell: price.sell,
 
     source_time: price.source_time,
-
     received_at: price.received_at,
 
     raw_data: price.raw_data,
   }))
-}
 
-// ==========================================
-// AKTARILAN FIYATLARI ISARETLE
-// ==========================================
+  const { data, error } = await supabase.rpc(
+    'publish_harem_prices',
+    {
+      p_prices: rows,
+    }
+  )
 
-function markPublished(prices) {
-  for (const price of prices) {
-    publishedPrices.set(
-      price.code,
-      price.signature
-    )
+  if (error) {
+    throw new Error('SQL fiyat aktarimi basarisiz.')
   }
-}
 
-// ==========================================
-// SUPABASE GUVENLI FIYAT AKTARIMI
-// ==========================================
-
-async function publishPrices() {
   if (
-    shuttingDown ||
     !connected ||
-    publishInProgress
+    version !== connectionVersion ||
+    shuttingDown
   ) {
     return
   }
 
-  publishInProgress = true
+  const affectedCount = Number(data)
 
-  try {
-    const freshPrices =
-      getFreshPrices()
-
-    const missingCodes =
-      getMissingCodes(freshPrices)
-
-    if (missingCodes.length > 0) {
-      console.warn(
-        '[SERVER] Eksik veya eski urunler:',
-        missingCodes.join(', ')
-      )
-
-      return
-    }
-
-    const changedPrices =
-      getChangedPrices(freshPrices)
-
-    if (changedPrices.length === 0) {
-      console.log(
-        '[SERVER] Yeni veri yok. Aktarim atlandi.'
-      )
-
-      return
-    }
-
-    const rows =
-      prepareDatabaseRows(changedPrices)
-
-    // ======================================
-    // TEST MODU
-    // ======================================
-
-    if (DRY_RUN) {
-      markPublished(changedPrices)
-
-      lastDryRunAt = Date.now()
-
-      console.log(
-        '[DRY RUN]',
-        rows.length,
-        'degisen urun aktarima hazir.'
-      )
-
-      console.log(
-        '[DRY RUN] Guncel urun:',
-        freshPrices.length,
-        '/ 13'
-      )
-
-      console.log(
-        '[DRY RUN] Degismeyen urun:',
-        freshPrices.length -
-          changedPrices.length
-      )
-
-      console.table(
-        rows.map((row) => ({
-          Kod: row.code,
-
-          Alis: row.buy,
-
-          Satis: row.sell,
-
-          KaynakZamani: formatTime(
-            Date.parse(row.source_time)
-          ),
-        }))
-      )
-
-      console.log(
-        '[DRY RUN] Veritabanina yazilmadi.'
-      )
-
-      return
-    }
-
-    // ======================================
-    // GERCEK AKTARIM IZIN KONTROLU
-    // ======================================
-
-    if (!DISTRIBUTION_AUTHORIZED) {
-      throw new Error(
-        'Veri dagitim izni bulunmuyor.'
-      )
-    }
-
-    if (
-      shuttingDown ||
-      !connected
-    ) {
-      return
-    }
-
-    // ======================================
-    // SQL FONKSIYONUNA GONDER
-    // ======================================
-
-    const { data, error } =
-      await supabase.rpc(
-        'publish_harem_prices',
-        {
-          p_prices: rows,
-        }
-      )
-
-    if (error) {
-      throw error
-    }
-
-    const affectedCount =
-      Number(data)
-
-    if (
-      !Number.isInteger(affectedCount) ||
-      affectedCount < 0 ||
-      affectedCount > rows.length
-    ) {
-      throw new Error(
-        'Gecersiz aktarim sonucu.'
-      )
-    }
-
-    if (affectedCount === rows.length) {
-      markPublished(changedPrices)
-    } else {
-      // SQL tarafinda reddedilen veya zaten
-      // kayitli olan satirlari dogrula.
-
-      const { data: savedRows, error: readError } =
-        await supabase
-          .from('harem_live_prices')
-          .select(
-            'code,buy,sell,source_time,raw_data'
-          )
-          .in(
-            'code',
-            changedPrices.map(
-              (price) => price.code
-            )
-          )
-
-      if (readError) {
-        throw readError
-      }
-
-      const savedMap = new Map(
-        (savedRows || []).map(
-          (row) => [row.code, row]
-        )
-      )
-
-      for (const price of changedPrices) {
-        const saved =
-          savedMap.get(price.code)
-
-        if (!saved) {
-          continue
-        }
-
-        const savedTimestamp =
-          Date.parse(saved.source_time)
-
-        const samePrice =
-          savedTimestamp ===
-            price.sourceTimestamp &&
-          Number(saved.buy) === price.buy &&
-          Number(saved.sell) === price.sell &&
-          (saved.raw_data?.kapanis ?? null) ===
-            price.raw_data.kapanis
-
-        if (
-          samePrice ||
-          savedTimestamp >
-            price.sourceTimestamp
-        ) {
-          publishedPrices.set(
-            price.code,
-            price.signature
-          )
-        }
-      }
-    }
-
-    publishedCount += affectedCount
-
-    if (affectedCount > 0) {
-      lastPublishAt = Date.now()
-    }
-
-    supabaseHealthy = true
-
-    console.log(
-      '[SUPABASE]',
-      affectedCount,
-      '/',
-      rows.length,
-      'urun guncellendi.'
-    )
-
-  } catch (error) {
-    databaseErrorCount++
-
-    supabaseHealthy = false
-
-    console.error(
-      '[SUPABASE] Aktarim hatasi:',
-      error?.message || 'Bilinmeyen hata'
-    )
-
-    console.log(
-      '[SERVER] Sonraki aktarimda tekrar denenecek.'
-    )
-
-  } finally {
-    publishInProgress = false
+  if (
+    !Number.isInteger(affectedCount) ||
+    affectedCount < 0 ||
+    affectedCount > rows.length
+  ) {
+    throw new Error('Gecersiz aktarim sonucu.')
   }
+
+  if (affectedCount === rows.length) {
+    const now = Date.now()
+
+    changedPrices.forEach((price) => {
+      markPublished(price, now)
+    })
+  } else {
+    const result = await supabase
+      .from('harem_live_prices')
+      .select(
+        'code,buy,sell,source_time,received_at,updated_at,raw_data'
+      )
+      .in(
+        'code',
+        changedPrices.map((price) => price.code)
+      )
+
+    if (result.error) {
+      throw new Error('Fiyat kaydi dogrulanamadi.')
+    }
+
+    if (
+      !connected ||
+      version !== connectionVersion ||
+      shuttingDown
+    ) {
+      return
+    }
+
+    const savedRows = new Map(
+      (result.data || []).map(
+        (row) => [row.code, row]
+      )
+    )
+
+    for (const price of changedPrices) {
+      const saved = savedRows.get(price.code)
+
+      if (!saved) continue
+
+      const samePrice =
+        Number(saved.buy) === price.buy &&
+        Number(saved.sell) === price.sell &&
+        Date.parse(saved.source_time) ===
+          price.sourceTimestamp &&
+        (saved.raw_data?.kapanis ?? null) ===
+          price.raw_data.kapanis &&
+        saved.raw_data?.provider === 'datshop' &&
+        saved.raw_data?.source === EXPECTED_SOURCE
+
+      const updatedAt =
+        Date.parse(saved.updated_at)
+
+      const receivedAt =
+        Date.parse(saved.received_at)
+
+      if (
+        samePrice &&
+        Number.isFinite(updatedAt) &&
+        Number.isFinite(receivedAt) &&
+        Date.now() - updatedAt <= getMaxAge(price.code)
+      ) {
+        markPublished(
+          {
+            ...price,
+            receivedTimestamp: receivedAt,
+          },
+          updatedAt
+        )
+      }
+    }
+  }
+
+  publishedCount += affectedCount
+  databaseHealthy = true
+
+  console.log(
+    '[SUPABASE]',
+    affectedCount,
+    'urun guncellendi.'
+  )
 }
 
 // ==========================================
-// MERKEZI SUNUCU DURUMU
+// MERKEZI BAGLANTI DURUMU
 // ==========================================
 
 async function publishHeartbeat(
   forceOffline = false
 ) {
+  const now = Date.now()
+
+  const freshPrices = forceOffline
+    ? []
+    : getFreshPrices()
+
+  const freshPublishedPrices =
+    [...publishedPrices.values()].filter(
+      (price) =>
+        isFreshPrice(price, now) &&
+        now - price.updatedAt <= getMaxAge(price.code)
+    )
+
+  const ready =
+    !forceOffline &&
+    connected &&
+    databaseHealthy &&
+    hasRequiredProducts(freshPrices) &&
+    hasRequiredProducts(freshPublishedPrices) &&
+    lastPublishAt !== null &&
+    now - lastPublishAt <= MAX_SOURCE_AGE
+
+  let status = connectionStatus
+
+  if (forceOffline) {
+    status = 'offline'
+  } else if (!databaseHealthy) {
+    status = 'error'
+  } else if (connected) {
+    status = ready
+      ? 'connected'
+      : 'connecting'
+  }
+
   if (
-    heartbeatInProgress ||
-    (shuttingDown && !forceOffline)
+    !forceOffline &&
+    previousStatus === status &&
+    now - lastHeartbeatAt < HEARTBEAT_INTERVAL
   ) {
     return
   }
 
-  heartbeatInProgress = true
+  const heartbeat = {
+    id: 1,
 
-  try {
-    const freshPrices =
-      forceOffline
-        ? []
-        : getFreshPrices()
+    connected: ready,
+    status,
 
-    const missingCodes =
-      getMissingCodes(freshPrices)
+    last_data_at: toISO(lastReceivedAt),
+    last_publish_at: toISO(lastPublishAt),
+    heartbeat_at: toISO(now),
 
-    const feedReady =
-      !forceOffline &&
-      connected &&
-      missingCodes.length === 0 &&
-      supabaseHealthy
+    product_count: freshPrices.length,
+    accepted_count: acceptedCount,
+    rejected_count: rejectedCount,
+  }
 
-    let status = connectionStatus
-
-    if (forceOffline) {
-      status = 'offline'
-    } else if (!supabaseHealthy) {
-      status = 'error'
-    } else if (
-      connected &&
-      !feedReady
-    ) {
-      status = 'connecting'
-    }
-
-    const heartbeat = {
-      id: 1,
-
-      connected: feedReady,
-
-      status,
-
-      last_data_at:
-        toISO(lastReceivedAt),
-
-      last_publish_at:
-        toISO(lastPublishAt),
-
-      heartbeat_at:
-        new Date().toISOString(),
-
-      product_count:
-        freshPrices.length,
-
-      accepted_count:
-        acceptedCount,
-
-      rejected_count:
-        rejectedCount,
-    }
-
-    if (DRY_RUN) {
-      console.log(
-        '=========================================='
-      )
-
-      console.log(
-        '[HEARTBEAT] TEST MODU'
-      )
-
-      console.log(
-        '[HEARTBEAT] Harem:',
-        connected ? 'AKTIF' : 'PASIF'
-      )
-
-      console.log(
-        '[HEARTBEAT] Veri hazir:',
-        feedReady ? 'EVET' : 'HAYIR'
-      )
-
-      console.log(
-        '[HEARTBEAT] Urun:',
-        freshPrices.length,
-        '/ 13'
-      )
-
-      console.log(
-        '[HEARTBEAT] Kabul edilen:',
-        acceptedCount
-      )
-
-      console.log(
-        '[HEARTBEAT] Reddedilen:',
-        rejectedCount
-      )
-
-      console.log(
-        '[HEARTBEAT] Son veri:',
-        formatTime(lastReceivedAt)
-      )
-
-      console.log(
-        '[HEARTBEAT] Son test aktarimi:',
-        formatTime(lastDryRunAt)
-      )
-
-      console.log(
-        '[HEARTBEAT] Gercek aktarim:',
-        publishedCount
-      )
-
-      console.log(
-        '[HEARTBEAT] Veritabanina yazilmadi.'
-      )
-
-      console.log(
-        '=========================================='
-      )
-
-      return
-    }
-
-    if (!DISTRIBUTION_AUTHORIZED) {
-      return
-    }
-
-    const { error } =
-      await supabase
-        .from('harem_feed_status')
-        .upsert(
-          heartbeat,
-          {
-            onConflict: 'id',
-          }
-        )
+  if (!DRY_RUN) {
+    const { error } = await supabase
+      .from('harem_feed_status')
+      .upsert(heartbeat, {
+        onConflict: 'id',
+      })
 
     if (error) {
-      throw error
+      databaseHealthy = false
+
+      throw new Error(
+        'Sunucu durumu aktarilamadi.'
+      )
     }
+  }
 
-    supabaseHealthy = true
+  previousStatus = status
+  lastHeartbeatAt = now
+  databaseHealthy = true
 
-    console.log(
-      '[HEARTBEAT] Durum:',
-      heartbeat.status,
-      '| Urun:',
-      heartbeat.product_count,
-      '| Aktarilan:',
-      publishedCount,
-      '| DB hata:',
-      databaseErrorCount
-    )
+  console.log(
+    '[HEARTBEAT]',
+    status,
 
-  } catch (error) {
-    databaseErrorCount++
+    '| Urun:',
+    freshPrices.length,
+    '/ 13',
 
-    supabaseHealthy = false
+    '| Hazir:',
+    ready ? 'EVET' : 'HAYIR',
+
+    '| Aktarilan:',
+    publishedCount
+  )
+}
+
+// ==========================================
+// SUNUCU DONGUSU
+// ==========================================
+
+async function cycle() {
+  try {
+    await publishPrices()
+  } catch {
+    databaseHealthy = false
 
     console.error(
-      '[HEARTBEAT] Hata:',
-      error?.message || 'Bilinmeyen hata'
+      '[SUPABASE] Fiyat aktarim hatasi.'
     )
+  }
 
-  } finally {
-    heartbeatInProgress = false
+  try {
+    await publishHeartbeat()
+  } catch {
+    console.error(
+      '[SUPABASE] Durum aktarim hatasi.'
+    )
+  }
+}
+
+function runCycle() {
+  if (shuttingDown || activeTask) {
+    return
+  }
+
+  activeTask = cycle().finally(() => {
+    activeTask = null
+  })
+}
+
+// ==========================================
+// DATSHOP BAGLANTISINI KAPAT
+// ==========================================
+
+function closeDatShopSocket() {
+  const oldSocket = socket
+
+  socket = null
+  connected = false
+  lastCompletePricesAt = null
+
+  resetPrices()
+
+  if (oldSocket) {
+    oldSocket.removeAllListeners()
+    oldSocket.disconnect()
   }
 }
 
 // ==========================================
-// GOREV CALISTIRICILARI
+// OTOMATIK YENIDEN BAGLANMA
 // ==========================================
 
-function runPublishTask() {
+function scheduleReconnect(
+  delay = RECONNECT_INTERVAL
+) {
   if (
-    activePublishTask ||
-    shuttingDown
+    shuttingDown ||
+    reconnectTimer !== null
   ) {
     return
   }
 
-  activePublishTask =
-    publishPrices().finally(() => {
-      activePublishTask = null
-    })
+  console.log(
+    '[DATSHOP] Yeniden baglanti denemesi:',
+    delay / 1000,
+    'saniye sonra.'
+  )
+
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null
+
+    connectDatShop()
+  }, delay)
 }
 
-function runHeartbeatTask() {
+// ==========================================
+// BAGLANTI HATASI YONETIMI
+// ==========================================
+
+function handleConnectionFailure(
+  currentSocket,
+  status
+) {
   if (
-    activeHeartbeatTask ||
-    shuttingDown
+    shuttingDown ||
+    socket !== currentSocket
   ) {
     return
   }
 
-  activeHeartbeatTask =
-    publishHeartbeat().finally(() => {
-      activeHeartbeatTask = null
-    })
+  closeDatShopSocket()
+
+  connectionStatus = status
+
+  runCycle()
+
+  scheduleReconnect()
 }
 
 // ==========================================
-// SUPABASE BAGLANTI TESTI
+// DATSHOP SOCKET.IO BAGLANTISI
 // ==========================================
 
-async function testSupabaseConnection() {
-  const pricesResult =
-    await supabase
-      .from('harem_live_prices')
-      .select('code')
-      .limit(1)
-
-  if (pricesResult.error) {
-    throw new Error(
-      'Fiyat tablosu: ' +
-      (
-        pricesResult.error.message ||
-        pricesResult.statusText ||
-        'Baglanti hatasi'
-      )
-    )
+function connectDatShop() {
+  if (
+    shuttingDown ||
+    socket !== null
+  ) {
+    return
   }
 
-  console.log(
-    '[SUPABASE] Fiyat tablosu: BASARILI'
-  )
-
-  const statusResult =
-    await supabase
-      .from('harem_feed_status')
-      .select('id,status')
-      .eq('id', 1)
-      .single()
-
-  if (statusResult.error) {
-    throw new Error(
-      'Durum tablosu: ' +
-      (
-        statusResult.error.message ||
-        statusResult.statusText ||
-        'Baglanti hatasi'
-      )
-    )
-  }
-
-  console.log(
-    '[SUPABASE] Durum tablosu: BASARILI'
-  )
-
-  const rpcResult =
-    await supabase.rpc(
-      'publish_harem_prices',
-      {
-        p_prices: [],
-      }
-    )
-
-  if (rpcResult.error) {
-    throw new Error(
-      'SQL fonksiyonu: ' +
-      (
-        rpcResult.error.message ||
-        rpcResult.statusText ||
-        'Baglanti hatasi'
-      )
-    )
-  }
-
-  if (rpcResult.data !== 0) {
-    throw new Error(
-      'Bos aktarim sonucu gecersiz.'
-    )
-  }
-
-  console.log(
-    '[SUPABASE] SQL fonksiyonu: BASARILI'
-  )
-
-  console.log(
-    '[SUPABASE] Bos aktarim testi: 0 kayit'
-  )
-
-  supabaseHealthy = true
-}
-
-// ==========================================
-// HAREM SOCKET BAGLANTISI
-// ==========================================
-
-function connectHarem() {
   connectionStatus = 'connecting'
 
-  socket = io(HAREM_SOCKET_URL, {
-    path: '/socket.io/',
+  const currentSocket = io(
+    DATSHOP_SOCKET_URL,
+    {
+      auth: {
+        socket_key: DATSHOP_SOCKET_KEY,
+      },
 
-    transports: ['websocket'],
+      query: {
+        socket_key: DATSHOP_SOCKET_KEY,
+      },
 
-    reconnection: true,
+      transports: [
+        'polling',
+        'websocket',
+      ],
 
-    reconnectionAttempts: Infinity,
+      forceNew: true,
 
-    reconnectionDelay: 2000,
+      // Yeniden baglantiyi kendi mekanizmamiz
+      // yonetir. Cift baglanti olusturulmaz.
+      reconnection: false,
 
-    reconnectionDelayMax: 30000,
+      timeout: 10000,
+      autoConnect: false,
+    }
+  )
 
-    randomizationFactor: 0.5,
+  socket = currentSocket
 
-    timeout: 10000,
+  // ========================================
+  // BAGLANTI BASARILI
+  // ========================================
 
-    autoConnect: false,
-  })
-
-  socket.on('connect', () => {
-    if (shuttingDown) {
+  currentSocket.on('connect', () => {
+    if (
+      shuttingDown ||
+      socket !== currentSocket
+    ) {
       return
     }
 
+    resetPrices()
+
     connected = true
-
     connectionStatus = 'connected'
-
-    latestPrices.clear()
-
-    publishedPrices.clear()
-
-    lastReceivedAt = null
+    lastCompletePricesAt = Date.now()
 
     console.log(
-      '[HAREM] Baglanti basarili.'
+      '[DATSHOP] Baglanti basarili.'
     )
 
-    runHeartbeatTask()
+    runCycle()
   })
 
-  socket.on(
-    'price_changed',
-    handlePriceChanged
+  // ========================================
+  // FIYAT GUNCELLEMELERI
+  // ========================================
+
+  currentSocket.on(
+    DATSHOP_SOCKET_EVENT,
+    (payload) => {
+      if (
+        shuttingDown ||
+        socket !== currentSocket
+      ) {
+        return
+      }
+
+      handlePriceChanged(payload)
+    }
   )
 
-  socket.on('disconnect', (reason) => {
-    connected = false
+  // ========================================
+  // BAGLANTI KESILDI
+  // ========================================
 
-    connectionStatus = 'offline'
-
-    latestPrices.clear()
-
-    publishedPrices.clear()
-
-    lastReceivedAt = null
+  currentSocket.on('disconnect', () => {
+    if (
+      shuttingDown ||
+      socket !== currentSocket
+    ) {
+      return
+    }
 
     console.warn(
-      '[HAREM] Baglanti kesildi:',
-      reason
+      '[DATSHOP] Baglanti kesildi.'
     )
 
-    runHeartbeatTask()
-
-    if (
-      reason === 'io server disconnect' &&
-      !shuttingDown
-    ) {
-      clearTimeout(reconnectTimer)
-
-      reconnectTimer = setTimeout(() => {
-        if (
-          !shuttingDown &&
-          socket &&
-          !socket.connected
-        ) {
-          connectionStatus = 'reconnecting'
-
-          socket.connect()
-        }
-      }, 5000)
-    }
+    handleConnectionFailure(
+      currentSocket,
+      'offline'
+    )
   })
 
-  socket.on('connect_error', (error) => {
-    connected = false
+  // ========================================
+  // BAGLANTI HATASI
+  // ========================================
 
-    connectionStatus = 'error'
-
-    latestPrices.clear()
-
-    publishedPrices.clear()
-
-    lastReceivedAt = null
+  currentSocket.on('connect_error', () => {
+    if (
+      shuttingDown ||
+      socket !== currentSocket
+    ) {
+      return
+    }
 
     console.error(
-      '[HAREM] Baglanti hatasi:',
-      error.message
+      '[DATSHOP] Baglanti hatasi.'
     )
 
-    runHeartbeatTask()
+    handleConnectionFailure(
+      currentSocket,
+      'error'
+    )
   })
 
-  socket.io.on(
-    'reconnect_attempt',
-    (attempt) => {
-      connectionStatus = 'reconnecting'
+  currentSocket.connect()
+}
 
-      console.log(
-        '[HAREM] Yeniden baglaniliyor:',
-        attempt
-      )
+// ==========================================
+// OTOMATIK VERI AKISI KONTROLU
+// ==========================================
 
-      runHeartbeatTask()
-    }
+function watchDataStream() {
+  if (shuttingDown) return
+
+  // Socket kapaliysa yeniden baglanti planla.
+
+  if (!socket) {
+    scheduleReconnect()
+    return
+  }
+
+  if (
+    !connected ||
+    lastCompletePricesAt === null
+  ) {
+    return
+  }
+
+  const now = Date.now()
+
+  // Guncel urun akisi 120 saniye boyunca
+  // saglanamazsa baglantiyi yenile.
+
+  if (
+    now - lastCompletePricesAt <
+    STALE_STREAM_TIMEOUT
+  ) {
+    return
+  }
+
+  console.warn(
+    '[DATSHOP] Guncel fiyat akisi durdu. Baglanti yenileniyor.'
   )
 
-  socket.io.on('reconnect', () => {
-    console.log(
-      '[HAREM] Yeniden baglanti basarili.'
-    )
-  })
+  closeDatShopSocket()
 
-  socket.connect()
+  connectionStatus = 'offline'
+
+  runCycle()
+
+  scheduleReconnect(0)
 }
 
 // ==========================================
@@ -1220,15 +952,23 @@ function connectHarem() {
 
 async function startServer() {
   console.log(
-    '=========================================='
+    '===================================='
   )
 
   console.log(
-    'UZEL KUYUMCULUK MERKEZI PIYASA SUNUCUSU'
+    'UZEL KUYUMCULUK - PIYASA SUNUCUSU'
   )
 
   console.log(
-    '=========================================='
+    '===================================='
+  )
+
+  console.log(
+    '[SERVER] Veri kaynagi: DATSHOP'
+  )
+
+  console.log(
+    '[SERVER] Kaynak: galaxy2'
   )
 
   console.log(
@@ -1241,34 +981,20 @@ async function startServer() {
     DISTRIBUTION_AUTHORIZED
   )
 
-  console.log(
-    '[SERVER] Aktarim araligi:',
-    PUBLISH_INTERVAL_MS,
-    'ms'
+  await publishHeartbeat()
+
+  if (shuttingDown) return
+
+  connectDatShop()
+
+  timer = setInterval(
+    runCycle,
+    PUBLISH_INTERVAL
   )
 
-  console.log(
-    '[SERVER] Heartbeat araligi:',
-    HEARTBEAT_INTERVAL_MS,
-    'ms'
-  )
-
-  await testSupabaseConnection()
-
-  if (shuttingDown) {
-    return
-  }
-
-  connectHarem()
-
-  publishTimer = setInterval(
-    runPublishTask,
-    PUBLISH_INTERVAL_MS
-  )
-
-  heartbeatTimer = setInterval(
-    runHeartbeatTask,
-    HEARTBEAT_INTERVAL_MS
+  watchdogTimer = setInterval(
+    watchDataStream,
+    WATCHDOG_INTERVAL
   )
 
   console.log(
@@ -1280,100 +1006,48 @@ async function startServer() {
 // GUVENLI KAPATMA
 // ==========================================
 
-async function shutdown(signal) {
-  if (shuttingDown) {
-    return
-  }
+async function shutdown() {
+  if (shuttingDown) return
 
   shuttingDown = true
-
   connected = false
-
   connectionStatus = 'offline'
 
-  console.log(
-    '[SERVER] Kapatiliyor:',
-    signal
-  )
+  clearInterval(timer)
+  clearInterval(watchdogTimer)
+  clearTimeout(reconnectTimer)
 
-  if (publishTimer) {
-    clearInterval(publishTimer)
+  reconnectTimer = null
 
-    publishTimer = null
+  closeDatShopSocket()
+
+  if (activeTask) {
+    await activeTask
   }
 
-  if (heartbeatTimer) {
-    clearInterval(heartbeatTimer)
+  resetPrices()
 
-    heartbeatTimer = null
+  try {
+    await publishHeartbeat(true)
+  } catch {
+    console.error(
+      '[SERVER] Kapanis durumu aktarilamadi.'
+    )
   }
-
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer)
-
-    reconnectTimer = null
-  }
-
-  if (socket) {
-    socket.removeAllListeners()
-
-    socket.io.removeAllListeners()
-
-    socket.disconnect()
-
-    socket = null
-  }
-
-  await Promise.allSettled(
-    [
-      activePublishTask,
-      activeHeartbeatTask,
-    ].filter(Boolean)
-  )
-
-  await publishHeartbeat(true)
-
-  latestPrices.clear()
-
-  publishedPrices.clear()
 
   console.log(
-    '[SERVER] Guvenli sekilde kapatildi.'
+    '[SERVER] Sunucu kapatildi.'
   )
 
   process.exitCode = 0
 }
 
-process.on('SIGINT', () => {
-  shutdown('SIGINT').catch((error) => {
-    console.error(
-      '[SERVER] Kapatma hatasi:',
-      error.message
-    )
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
 
-    process.exitCode = 1
-  })
-})
-
-process.on('SIGTERM', () => {
-  shutdown('SIGTERM').catch((error) => {
-    console.error(
-      '[SERVER] Kapatma hatasi:',
-      error.message
-    )
-
-    process.exitCode = 1
-  })
-})
-
-// ==========================================
-// BASLANGIC
-// ==========================================
-
-startServer().catch((error) => {
+startServer().catch(() => {
   console.error(
-    '[SERVER] Baslatma hatasi:',
-    error?.message || 'Bilinmeyen hata'
+    '[SERVER] Baslatma hatasi. Supabase ve ortam ayarlarini kontrol edin.'
   )
 
   process.exitCode = 1
